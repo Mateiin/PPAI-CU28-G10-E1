@@ -1,45 +1,31 @@
 import { Injectable, NotFoundException, Scope } from '@nestjs/common';
 
 import { Bolsin } from '../entities/bolsin.entity';
-import { Documentacion } from '../entities/documentacion.entity';
 import { Estado } from '../entities/estado.entity';
 import { Empleado } from '../entities/empleado.entity';
 import { ComisionMedica } from '../entities/comision-medica.entity';
 import { RepositoriosCU28 } from '../repository/repositorios-cu28.service';
-import { RecepcionarBolsinDto, OpcionRecepcionDto } from '../dto/recepcionar-bolsin.dto';
+import { RecepcionarBolsinDto } from '../dto/recepcionar-bolsin.dto';
 import { BolsinResponseDto, BolsinesListaResponseDto, ResultadoRecepcionDto } from '../dto/bolsin-response.dto';
 
 @Injectable({ scope: Scope.REQUEST })
 export class GestorRegRecepBolsin {
-  // Atributos de instancia del diagrama
   private empleadoLogueado: Empleado;
   private cmDestinoEmpleado: ComisionMedica | null = null;
   private listaBolsinesEnviados: Bolsin[] = [];
-  private datosRemitosYDocumentacion: object[] = [];
   private bolsinSeleccionado: Bolsin | null = null;
-  private opcionSeleccionada: OpcionRecepcionDto | null = null;
   private estadoRecibidoEnCMDestino: Estado | null = null;
   private estadoRecibidoYAceptado: Estado | null = null;
-  private estadoDocRecibidaYAceptada: Estado | null = null;
-  private estadoDocNoRecibida: Estado | null = null;
-  private estadoDocRecibidaYRechazada: Estado | null = null;
-  private estadoDocParaRedirigir: Estado | null = null;
   private fechaHoraActual: Date | null = null;
   private confirmacionDeSeleccion: boolean | null = null;
 
+  constructor(private readonly repos: RepositoriosCU28) {}
 
-  constructor(
-    private readonly repos: RepositoriosCU28,
-  ) { }
-
-  // ── Paso 4: buscar empleado logueado ───────────────────────────────────
+  // ── Paso 4 ─────────────────────────────────────────────────────────────
 
   async buscarEmpleadoLogueado(usuarioId: number): Promise<Empleado> {
-    const sesiones = await this.repos.sesionRepo.find({
-      where: { usuario: { id: usuarioId } },
-      relations: { usuario: { empleado: { cmAsignada: true } } },
-    });
-    const sesion = sesiones.find(s => s.fechaHoraFin === null); // la sesión activa
+    const sesiones = await this.repos.buscarSesionesPorUsuario(usuarioId);
+    const sesion = sesiones.find(s => s.fechaHoraFin === null);
     if (!sesion) throw new NotFoundException('No hay sesión activa');
     const usuario = sesion.buscarUsuarioLogueado();
     if (!usuario) throw new NotFoundException('No hay usuario en la sesión');
@@ -47,62 +33,52 @@ export class GestorRegRecepBolsin {
     return this.empleadoLogueado;
   }
 
-  // ── Paso 7: buscar CM destino del usuario ──────────────────────────────
+  // ── Paso 7 ─────────────────────────────────────────────────────────────
 
-  //7. buscarCMDelUsuario()
   buscarCMDelUsuario(): ComisionMedica | null {
     this.cmDestinoEmpleado = this.empleadoLogueado?.getCM() ?? null;
     return this.cmDestinoEmpleado;
   }
 
-  // ── Paso 11: obtener bolsines en estado Enviado para la CM del usuario ──
-  //11. obtenerBolsinesEnEstadoEnviado()
-  async obtenerBolsinesEnEstadoEnviado(): Promise<Bolsin[]> {
-    const todos = await this.repos.bolsinRepo.find({
-      relations: {
-        cEstadosBolsin: { estado: true },
-        destino: true,
-        origen: true,
-        remitos: {
-          estado: true,
-          detallesRemito: {
-            documentacion: {
-              cEstadosDocumento: { estado: true },
-              tipoDocumento: true,
-              detallesRemito: true,
-            },
-          },
-        },
-      },
-    });
+  // ── Paso 11 ────────────────────────────────────────────────────────────
 
+  async obtenerBolsinesEnEstadoEnviado(): Promise<Bolsin[]> {
+    const todos = await this.repos.buscarTodosBolsines();
     this.listaBolsinesEnviados = todos.filter(
-      (b) => b.sosEnviado() && b.esTuCMDestino(this.cmDestinoEmpleado!),
+      b => b.sosEnviado() && b.esTuCMDestino(this.cmDestinoEmpleado!),
     );
     return this.listaBolsinesEnviados;
   }
 
-  // ── Paso 20: listar bolsines ───────────────────────────────────────────
-  //19. listarBolsines()
+  // ── Paso 20 ────────────────────────────────────────────────────────────
+
   listarBolsines(): BolsinResponseDto[] {
-    return this.listaBolsinesEnviados.map((b) => this.mapBolsinToDto(b));
+    return this.listaBolsinesEnviados.map(b => b.obtenerDatosLista());
   }
 
-  // ── Paso 23: tomar bolsín seleccionado ────────────────────────────────
+  // ── Paso 23 ────────────────────────────────────────────────────────────
 
-  //22. tomarBolsinSeleccionado()
   tomarBolsinSeleccionado(bolsinId: number): void {
-    const encontrado = this.listaBolsinesEnviados.find((b) => b.id === bolsinId);
+    const encontrado = this.listaBolsinesEnviados.find(b => b.id === bolsinId);
     if (!encontrado) throw new NotFoundException(`Bolsín ${bolsinId} no está en la lista`);
     this.bolsinSeleccionado = encontrado;
   }
 
-  //33.tomarOpcionDeRecepcionSeleccionada()
-  tomarOpcionDeRecepcionSeleccionada(dto: RecepcionarBolsinDto, docId: number): void {
-  this.opcionSeleccionada = dto.opciones.find((o) => o.documentacionId === docId) ?? null;
+  // ── Paso 24 ────────────────────────────────────────────────────────────
+
+  obtenerInformacionRemito(): object {
+    if (!this.bolsinSeleccionado) throw new NotFoundException('No hay bolsín seleccionado');
+    return this.bolsinSeleccionado.obtenerInformacionRemito();
   }
 
-  //36.tomarConfDeSelec()
+  // ── Paso 34 ────────────────────────────────────────────────────────────
+
+  tomarOpcionDeRecepcionSeleccionada(dto: RecepcionarBolsinDto, docId: number) {
+    return dto.opciones.find(o => o.documentacionId === docId) ?? null;
+  }
+
+  // ── Paso 36 ────────────────────────────────────────────────────────────
+
   tomarConfDeSelec(dto: RecepcionarBolsinDto): boolean {
     this.confirmacionDeSeleccion = dto.opciones.length > 0;
     if (!this.confirmacionDeSeleccion) {
@@ -110,53 +86,30 @@ export class GestorRegRecepBolsin {
     }
     return this.confirmacionDeSeleccion;
   }
-  
-  // ── Paso 24-30: obtener información de remitos y docs ─────────────────
 
-  //23.obtenerInformacionRemito()
-  obtenerInformacionRemito(): object {
-    if (!this.bolsinSeleccionado) throw new NotFoundException('No hay bolsín seleccionado');
-    this.datosRemitosYDocumentacion = this.bolsinSeleccionado.remitos.map((r) => ({
-      numero: r.getNumero(),
-      documentaciones: r.tomarDocumentacion().map((dr) => ({
-        id: dr.getDocumentacion().id,
-        asunto: dr.getDocumentacion().getAsunto(),
-        tipoDocumento: dr.getDocumentacion().tipoDocumento?.getNombre(),
-      })),
-    }));
-    return this.datosRemitosYDocumentacion;
-  }
+  // ── Pasos 38-41 ────────────────────────────────────────────────────────
 
-  // ── Pasos 38-41-44: buscar estados necesarios ─────────────────────────────
-
-  //38. buscarEstadoRecibidoEnCMD()
   async buscarEstadoRecibidoEnCMD(estados: Estado[]): Promise<Estado | null> {
     this.estadoRecibidoEnCMDestino =
-      estados.find((e) => e.esAmbitoBolsin() && e.esRecibidoEnCMDestino()) ?? null;
+      estados.find(e => e.esAmbitoBolsin() && e.esRecibidoEnCMDestino()) ?? null;
     return this.estadoRecibidoEnCMDestino;
   }
 
-  //41. buscarEstadoRecibidoYAceptado()
+  // ── Pasos 42-44 ────────────────────────────────────────────────────────
+
   async buscarEstadoRecibidoYAceptado(estados: Estado[]): Promise<Estado | null> {
     this.estadoRecibidoYAceptado =
-      estados.find((e) => e.esAmbitoRemito() && e.esRecibidoYAceptado()) ?? null;
+      estados.find(e => e.esAmbitoRemito() && e.esRecibidoYAceptado()) ?? null;
     return this.estadoRecibidoYAceptado;
   }
 
-  //44. buscarEstadoRecibidaYAceptada()
-  async buscarEstadoRecibidaYAceptada(estados: Estado[]): Promise<Estado | null> {
-    this.estadoDocRecibidaYAceptada =
-      estados.find((e) => e.esAmbitoDocumentacion() && e.esRecibidaYAceptada()) ?? null;
-    return this.estadoDocRecibidaYAceptada;
-  }
-
-  // ── Paso 47: obtener fecha/hora actual ────────────────────────────────
+  // ── Paso 47 ────────────────────────────────────────────────────────────
 
   obtenerFechaHoraActual(): Date {
     return new Date();
   }
 
-  // ── Paso 37: registrar recepción (orquestador principal) ───────────────
+  // ── Paso 37: orquestador principal ─────────────────────────────────────
 
   async registrarRecepcionDeBolsin(dto: RecepcionarBolsinDto): Promise<ResultadoRecepcionDto> {
     await this.buscarEmpleadoLogueado(dto.usuarioId);
@@ -165,90 +118,50 @@ export class GestorRegRecepBolsin {
     this.tomarBolsinSeleccionado(dto.bolsinId);
     this.tomarConfDeSelec(dto);
 
-    const todosLosEstados = await this.repos.estadoRepo.find();
+    const todosLosEstados = await this.repos.buscarTodosEstados();
     await this.buscarEstadoRecibidoEnCMD(todosLosEstados);
     await this.buscarEstadoRecibidoYAceptado(todosLosEstados);
-    await this.buscarEstadoRecibidaYAceptada(todosLosEstados);
-
-    this.estadoDocNoRecibida =
-      todosLosEstados.find((e) => e.esAmbitoDocumentacion() && e.nombre === 'NoRecibida') ?? null;
-    this.estadoDocRecibidaYRechazada =
-      todosLosEstados.find((e) => e.esAmbitoDocumentacion() && e.nombre === 'RecibidaYRechazada') ?? null;
-    this.estadoDocParaRedirigir =
-      todosLosEstados.find((e) => e.esAmbitoDocumentacion() && e.nombre === 'ParaRedirigir') ?? null;
 
     const bolsin = this.bolsinSeleccionado!;
     this.fechaHoraActual = this.obtenerFechaHoraActual();
 
-    // Paso 11a: actualizar estado del bolsín
     if (!this.estadoRecibidoEnCMDestino) throw new NotFoundException('Estado RecibidoEnCMDestino no encontrado');
     bolsin.registrarRecepcion(this.estadoRecibidoEnCMDestino, this.fechaHoraActual, this.empleadoLogueado!);
-    await this.repos.bolsinRepo.save(bolsin);
+    await this.repos.guardarBolsin(bolsin);
 
-    // Paso 11b: actualizar estado de cada remito
     if (!this.estadoRecibidoYAceptado) throw new NotFoundException('Estado RecibidoYAceptado no encontrado');
     for (const remito of bolsin.remitos) {
       remito.recibirRemito(this.estadoRecibidoYAceptado, this.fechaHoraActual);
-      await this.repos.remitoRepo.save(remito);
+      await this.repos.guardarRemito(remito);
     }
 
-    // Paso 11c: actualizar estado de cada documentación
     for (const remito of bolsin.remitos) {
       for (const detalle of remito.detallesRemito) {
         const doc = detalle.getDocumentacion();
-        this.opcionSeleccionada = dto.opciones.find((o) => o.documentacionId === doc.id) ?? null;
-        this.aplicarTransicionDoc(doc);
-        await this.repos.documentacionRepo.save(doc);
+        const opcion = dto.opciones.find(o => o.documentacionId === doc.id)?.opcion;
+        doc.procesarRecepcion(opcion, todosLosEstados, this.empleadoLogueado!);
+        await this.repos.guardarDocumentacion(doc);
       }
     }
 
-    //61. llamarCUNotificarRecepcionBolsin()
     this.llamarCUNotificarRecepcionBolsin();
-  
-    //63. finCU()
     return this.finCU(bolsin);
-
   }
 
-  // ── Helpers ────────────────────────────────────────────────────────────
-
-  private aplicarTransicionDoc(doc: Documentacion): void {
-    const empleado = this.empleadoLogueado!;
-    switch (this.opcionSeleccionada?.opcion) {
-      case 'rechazar': doc.rechazarDoc(this.estadoDocRecibidaYRechazada!, empleado); break;
-      case 'faltante': doc.registrarFaltante(this.estadoDocNoRecibida!, empleado); break;
-      case 'redirigir': doc.redirigirDocumentacion(this.estadoDocParaRedirigir!, empleado); break;
-      default: doc.aceptarDoc(this.estadoDocRecibidaYAceptada!, empleado); break;
-    }
-  }
+  // ── Paso 61 ────────────────────────────────────────────────────────────
 
   llamarCUNotificarRecepcionBolsin(): void {
     // Extensión a CU de notificación (fuera del alcance del CU28)
   }
 
+  // ── Paso 63 ────────────────────────────────────────────────────────────
+
   private finCU(bolsin: Bolsin): ResultadoRecepcionDto {
-    return {
-      bolsinId: bolsin.id,
-      nroBolsin: bolsin.nroBolsin,
-      estadoFinal: bolsin.getCambioEstadoActual()?.estado?.nombre ?? null,
-      documentacionesProcesadas: bolsin.remitos
-        .flatMap((r) => r.detallesRemito)
-        .map((dr) => {
-          const doc = dr.getDocumentacion();
-          const ultimoEstado = doc.cEstadosDocumento?.reduce((prev, curr) =>
-            curr.fechaHoraInicio > prev.fechaHoraInicio ? curr : prev,
-            doc.cEstadosDocumento[0]
-          );
-          return {
-            id: doc.id,
-            numero: doc.numero,
-            estadoFinal: ultimoEstado?.estado?.nombre ?? null,
-          };
-        }),
-    };
+    return bolsin.obtenerResultadoRecepcion();
   }
 
-  // Endpoint de consulta inicial (GET)
+  // ── Endpoint GET ───────────────────────────────────────────────────────
+
   async getBolsinesARecepcionar(usuarioId: number): Promise<BolsinesListaResponseDto> {
     await this.buscarEmpleadoLogueado(usuarioId);
     this.buscarCMDelUsuario();
@@ -256,34 +169,6 @@ export class GestorRegRecepBolsin {
     return {
       cmUsuario: this.cmDestinoEmpleado?.getNombre() ?? null,
       bolsines: this.listarBolsines(),
-    };
-  }
-
-  private mapBolsinToDto(b: Bolsin): BolsinResponseDto {
-    return {
-      id: b.id,
-      nroBolsin: b.nroBolsin,
-      fecha: b.fecha?.toString() ?? null,
-      nroPrecinto: b.getNroPrecinto(),
-      cmOrigen: b.getCMOrigen()?.getNombre() ?? null,
-      cmDestino: b.destino?.getNombre() ?? null,
-      remitos: b.remitos.map((r) => ({
-        numero: r.getNumero(),
-        documentaciones: r.tomarDocumentacion().map((dr) => {
-          const doc = dr.getDocumentacion();
-          const ultimoEstado = doc.cEstadosDocumento?.reduce((prev, curr) =>
-            curr.fechaHoraInicio > prev.fechaHoraInicio ? curr : prev,
-            doc.cEstadosDocumento[0]
-          );
-          return {
-            id: doc.id,
-            numero: doc.numero,
-            asunto: doc.getAsunto(),
-            tipoDocumento: doc.tipoDocumento?.nombre ?? null,
-            estadoActual: ultimoEstado?.estado?.nombre ?? null,
-          };
-        }),
-      })),
     };
   }
 }

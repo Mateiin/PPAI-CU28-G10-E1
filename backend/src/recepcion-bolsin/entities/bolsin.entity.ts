@@ -69,8 +69,18 @@ export class Bolsin {
   }
 
   //24.obtenerInformacionRemito()
-  obtenerInformacionRemito(): Remito[] {
-    return this.remitos;
+  obtenerInformacionRemito(): object[] {
+    return this.remitos.map((r) => ({
+      numero: r.getNumero(),
+      documentaciones: r.tomarDocumentacion().map((dr) => {
+        const doc = dr.getDocumentacion();
+        return {
+          id: doc.id,
+          asunto: doc.getAsunto(),
+          tipoDocumento: doc.tipoDocumento?.getNombre(),
+        };
+      }),
+    }));
   }
 
   //51.crearCEBolsin()
@@ -98,5 +108,45 @@ export class Bolsin {
     this.crearCEBolsin(fechaHoraActual, estado, empleado);
   }
 
-  
+  obtenerDatosLista() {
+    return {
+      id: this.id,
+      nroBolsin: this.nroBolsin,
+      fecha: this.fecha?.toString() ?? null,
+      nroPrecinto: this.getNroPrecinto(),
+      cmOrigen: this.getCMOrigen()?.getNombre() ?? null,
+      cmDestino: this.destino?.getNombre() ?? null,
+      remitos: this.remitos.map(r => ({
+        numero: r.getNumero(),
+        documentaciones: r.tomarDocumentacion().map(dr => {
+          const doc = dr.getDocumentacion();
+          return {
+            id: doc.id,
+            numero: doc.numero,
+            asunto: doc.getAsunto(),
+            tipoDocumento: doc.tipoDocumento?.nombre ?? null,
+            estadoActual: doc.getEstadoActualNombre(),
+          };
+        }),
+      })),
+    };
+  }
+
+  obtenerResultadoRecepcion() {
+    return {
+      bolsinId: this.id,
+      nroBolsin: this.nroBolsin,
+      estadoFinal: this.getCambioEstadoActual()?.estado?.nombre ?? null,
+      documentacionesProcesadas: this.remitos
+        .flatMap(r => r.detallesRemito)
+        .map(dr => {
+          const doc = dr.getDocumentacion();
+          return {
+            id: doc.id,
+            numero: doc.numero,
+            estadoFinal: doc.getEstadoActualNombre(),
+          };
+        }),
+    };
+  }
 }

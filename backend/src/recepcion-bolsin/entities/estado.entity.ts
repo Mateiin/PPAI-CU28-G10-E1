@@ -55,4 +55,16 @@ export class Estado {
   esRecibidaYAceptada(): boolean {
     return this.nombre === 'RecibidaYAceptada';
   }
+
+  esNoRecibida(): boolean {
+    return this.nombre === 'NoRecibida';
+  }
+
+  esRecibidaYRechazada(): boolean {
+    return this.nombre === 'RecibidaYRechazada';
+  }
+
+  esParaRedirigir(): boolean {
+    return this.nombre === 'ParaRedirigir';
+  }
 }

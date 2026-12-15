@@ -19,39 +19,92 @@ import { CambioEstadoDocumentacion } from '../entities/control-estado-documentac
 export class RepositoriosCU28 {
   constructor(
     @InjectRepository(Bolsin)
-    readonly bolsinRepo: Repository<Bolsin>,
+    private readonly bolsinRepo: Repository<Bolsin>,
 
     @InjectRepository(Remito)
-    readonly remitoRepo: Repository<Remito>,
+    private readonly remitoRepo: Repository<Remito>,
 
     @InjectRepository(Documentacion)
-    readonly documentacionRepo: Repository<Documentacion>,
+    private readonly documentacionRepo: Repository<Documentacion>,
 
     @InjectRepository(DetalleRemito)
-    readonly detalleRemitoRepo: Repository<DetalleRemito>,
+    private readonly detalleRemitoRepo: Repository<DetalleRemito>,
 
     @InjectRepository(Sesion)
-    readonly sesionRepo: Repository<Sesion>,
+    private readonly sesionRepo: Repository<Sesion>,
 
     @InjectRepository(Estado)
-    readonly estadoRepo: Repository<Estado>,
+    private readonly estadoRepo: Repository<Estado>,
 
     @InjectRepository(Empleado)
-    readonly empleadoRepo: Repository<Empleado>,
+    private readonly empleadoRepo: Repository<Empleado>,
 
     @InjectRepository(Usuario)
-    readonly usuarioRepo: Repository<Usuario>,
+    private readonly usuarioRepo: Repository<Usuario>,
 
     @InjectRepository(TipoDocumento)
-    readonly tipoDocumentoRepo: Repository<TipoDocumento>,
+    private readonly tipoDocumentoRepo: Repository<TipoDocumento>,
 
     @InjectRepository(ComisionMedica)
-    readonly comisionMedicaRepo: Repository<ComisionMedica>,
+    private readonly comisionMedicaRepo: Repository<ComisionMedica>,
 
     @InjectRepository(CambioEstadoBolsin)
-    readonly cambioEstadoBolsinRepo: Repository<CambioEstadoBolsin>,
+    private readonly cambioEstadoBolsinRepo: Repository<CambioEstadoBolsin>,
 
     @InjectRepository(CambioEstadoDocumentacion)
-    readonly cambioEstadoDocumentacionRepo: Repository<CambioEstadoDocumentacion>,
+    private readonly cambioEstadoDocumentacionRepo: Repository<CambioEstadoDocumentacion>,
   ) {}
+
+  // ── Sesion ──────────────────────────────────────────────────────────────
+
+  async buscarSesionesPorUsuario(usuarioId: number): Promise<Sesion[]> {
+    return this.sesionRepo.find({
+      where: { usuario: { id: usuarioId } },
+      relations: { usuario: { empleado: { cmAsignada: true } } },
+    });
+  }
+
+  // ── Bolsin ──────────────────────────────────────────────────────────────
+
+  async buscarTodosBolsines(): Promise<Bolsin[]> {
+    return this.bolsinRepo.find({
+      relations: {
+        cEstadosBolsin: { estado: true },
+        destino: true,
+        origen: true,
+        remitos: {
+          estado: true,
+          detallesRemito: {
+            documentacion: {
+              cEstadosDocumento: { estado: true },
+              tipoDocumento: true,
+              detallesRemito: true,
+            },
+          },
+        },
+      },
+    });
+  }
+
+  async guardarBolsin(bolsin: Bolsin): Promise<Bolsin> {
+    return this.bolsinRepo.save(bolsin);
+  }
+
+  // ── Remito ──────────────────────────────────────────────────────────────
+
+  async guardarRemito(remito: Remito): Promise<Remito> {
+    return this.remitoRepo.save(remito);
+  }
+
+  // ── Documentacion ────────────────────────────────────────────────────────
+
+  async guardarDocumentacion(doc: Documentacion): Promise<Documentacion> {
+    return this.documentacionRepo.save(doc);
+  }
+
+  // ── Estado ───────────────────────────────────────────────────────────────
+
+  async buscarTodosEstados(): Promise<Estado[]> {
+    return this.estadoRepo.find();
+  }
 }
