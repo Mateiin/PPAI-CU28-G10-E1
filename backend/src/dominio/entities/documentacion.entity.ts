@@ -41,7 +41,7 @@ export class Documentacion {
   @JoinColumn({ name: 'tipo_documento_id' })
   tipoDocumento: TipoDocumento;
 
-  @ManyToOne(() => Estado, { nullable: true, eager: true })
+  @ManyToOne(() => Estado, { nullable: true, eager: true, cascade: ['insert'] })
   @JoinColumn({ name: 'estado_actual_id' })
   estadoActual: Estado | null;
 

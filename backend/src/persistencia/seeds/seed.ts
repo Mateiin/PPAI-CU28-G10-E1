@@ -1,7 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../../app.module';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 
 import { ComisionMedica } from '../../dominio/entities/comision-medica.entity';
 import { Estado, AmbitoEstado } from '../../dominio/entities/estado.entity';
@@ -32,6 +32,11 @@ import { CambioEstadoDocumentacion } from '../../dominio/entities/cambio-estado-
 
 async function seed() {
   const app = await NestFactory.createApplicationContext(AppModule);
+
+  // SEED_RESET=true borra y recrea el esquema (necesario al migrar a STI: agrega estado.tipo_estado)
+  if (process.env.SEED_RESET === 'true') {
+    await app.get(DataSource).synchronize(true);
+  }
 
   const cmRepo: Repository<ComisionMedica> = app.get(getRepositoryToken(ComisionMedica));
   const estadoRepo: Repository<Estado> = app.get(getRepositoryToken(Estado));

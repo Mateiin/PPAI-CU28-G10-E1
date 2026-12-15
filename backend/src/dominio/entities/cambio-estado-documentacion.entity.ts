@@ -14,7 +14,7 @@ export class CambioEstadoDocumentacion {
   @Column({ name: 'fecha_hora_fin', type: 'timestamp', nullable: true })
   fechaHoraFin: Date | null;
 
-  @ManyToOne(() => Estado, { eager: true })
+  @ManyToOne(() => Estado, { eager: true, cascade: ['insert'] })
   @JoinColumn({ name: 'estado_id' })
   estado: Estado;
 

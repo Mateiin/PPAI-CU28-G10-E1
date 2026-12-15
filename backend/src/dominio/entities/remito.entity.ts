@@ -28,7 +28,7 @@ export class Remito {
   @Column({ name: 'fecha', type: 'date' })
   fecha: Date;
 
-  @ManyToOne(() => Estado, { nullable: true, eager: true })
+  @ManyToOne(() => Estado, { nullable: true, eager: true, cascade: ['insert'] })
   @JoinColumn({ name: 'estado_id' })
   estado: Estado | null;
 

@@ -17,6 +17,7 @@ import { RecepcionBolsinModule } from './recepcion-bolsin.module';
         username: cfg.get('DB_USER', 'postgres'),
         password: cfg.get('DB_PASSWORD', 'postgres'),
         synchronize: cfg.get('DB_SYNCHRONIZE', 'true') === 'true',
+        ssl: cfg.get('DB_SSL') === 'true' ? { rejectUnauthorized: false } : false,
         autoLoadEntities: true,
       }),
     }),

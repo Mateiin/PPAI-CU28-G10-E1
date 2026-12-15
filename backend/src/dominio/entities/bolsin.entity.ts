@@ -38,7 +38,7 @@ export class Bolsin {
   @JoinColumn({ name: 'origen_id' })
   origen: ComisionMedica | null;
 
-  @ManyToOne(() => Estado, { nullable: true, eager: true })
+  @ManyToOne(() => Estado, { nullable: true, eager: true, cascade: ['insert'] })
   @JoinColumn({ name: 'estado_actual_id' })
   estadoActual: Estado | null;
 

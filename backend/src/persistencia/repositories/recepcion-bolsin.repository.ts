@@ -1,12 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
 
 import { Bolsin } from '../../dominio/entities/bolsin.entity';
 import { Remito } from '../../dominio/entities/remito.entity';
 import { Documentacion } from '../../dominio/entities/documentacion.entity';
 import { Sesion } from '../../dominio/entities/sesion.entity';
-import { Estado } from '../../dominio/entities/estado.entity';
 
 @Injectable()
 export class RecepcionBolsinRepository {
@@ -23,8 +22,8 @@ export class RecepcionBolsinRepository {
     @InjectRepository(Sesion)
     private readonly sesionRepo: Repository<Sesion>,
 
-    @InjectRepository(Estado)
-    private readonly estadoRepo: Repository<Estado>,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
   ) {}
 
   // ── Sesión ──────────────────────────────────────────────────────────────
@@ -59,11 +58,6 @@ export class RecepcionBolsinRepository {
     });
   }
 
-  async guardarEstado(estado: Estado): Promise<Estado> {
-    if (estado.getId()) return estado;
-    return this.estadoRepo.save(estado);
-  }
-
   async guardarBolsin(bolsin: Bolsin): Promise<Bolsin> {
     return this.bolsinRepo.save(bolsin);
   }
@@ -76,38 +70,24 @@ export class RecepcionBolsinRepository {
     return this.documentacionRepo.save(doc);
   }
 
-  // ── Persistencia integral de recepción (STI) ────────────────────────────
+  // ── Persistencia integral de recepción (STI + cascada) ──────────────────
+  //
+  // Los estados nuevos (new RecibidoEnCMDestino(), new RecibidoYAceptado(), ...)
+  // cuelgan de bolsín, remitos, documentaciones y sus cambios de estado con
+  // cascade: ['insert']; al guardar esas entidades TypeORM inserta la fila de
+  // `estado` (con su tipo_estado) antes que la entidad que la referencia.
+  // Todo se guarda en una única transacción: o se registra la recepción
+  // completa o no se registra nada.
 
   async guardarRecepcion(
     bolsin: Bolsin,
     remitos: Remito[],
     documentaciones: Documentacion[],
   ): Promise<void> {
-    const estadoBolsin = bolsin.getEstadoActual();
-    if (estadoBolsin) {
-      await this.guardarEstado(estadoBolsin);
-    }
-
-    for (const remito of remitos) {
-      const estadoRemito = remito.getEstado();
-      if (estadoRemito) {
-        await this.guardarEstado(estadoRemito);
-      }
-    }
-
-    for (const doc of documentaciones) {
-      const estadoDoc = doc.getEstadoActual();
-      if (estadoDoc) {
-        await this.guardarEstado(estadoDoc);
-      }
-    }
-
-    await this.guardarBolsin(bolsin);
-    for (const remito of remitos) {
-      await this.guardarRemito(remito);
-    }
-    for (const doc of documentaciones) {
-      await this.guardarDocumentacion(doc);
-    }
+    await this.dataSource.transaction(async (manager) => {
+      await manager.save(bolsin);
+      await manager.save(remitos);
+      await manager.save(documentaciones);
+    });
   }
 }

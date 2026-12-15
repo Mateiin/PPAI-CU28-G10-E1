@@ -57,6 +57,10 @@ npm run seed
 
 Esto crea el usuario, el empleado, la sesión activa y un bolsín listo para recepcionar.
 
+> Si la base ya existía de una versión anterior (antes de `estado.tipo_estado`), corré
+> `SEED_RESET=true npm run seed`: **borra y recrea todo el esquema**. El diseño del
+> esquema está en [`docs/persistencia.md`](docs/persistencia.md).
+
 > Si querés agregar más bolsines para probar, corrés:
 > ```bash
 > npm run seed:extra
