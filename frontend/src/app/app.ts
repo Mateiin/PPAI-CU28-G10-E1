@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { PantallaRegRecepcionComponent } from './recepcion-bolsin/pantalla-reg-recepcion/pantalla-reg-recepcion.component';
+import { PantallaRegRecepcionComponent } from './presentacion/pantalla-reg-recepcion/pantalla-reg-recepcion.component';
 
 @Component({
   selector: 'app-root',
