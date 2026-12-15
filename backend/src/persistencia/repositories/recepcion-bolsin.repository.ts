@@ -41,6 +41,7 @@ export class RecepcionBolsinRepository {
   async buscarTodosBolsines(): Promise<Bolsin[]> {
     return this.bolsinRepo.find({
       relations: {
+        estadoActual: true,
         cEstadosBolsin: { estado: true },
         destino: true,
         origen: true,
@@ -48,6 +49,7 @@ export class RecepcionBolsinRepository {
           estado: true,
           detallesRemito: {
             documentacion: {
+              estadoActual: true,
               cEstadosDocumento: { estado: true },
               tipoDocumento: true,
             },
@@ -57,35 +59,49 @@ export class RecepcionBolsinRepository {
     });
   }
 
+  async guardarEstado(estado: Estado): Promise<Estado> {
+    if (estado.getId()) return estado;
+    return this.estadoRepo.save(estado);
+  }
+
   async guardarBolsin(bolsin: Bolsin): Promise<Bolsin> {
     return this.bolsinRepo.save(bolsin);
   }
-
-  // ── Remito ──────────────────────────────────────────────────────────────
 
   async guardarRemito(remito: Remito): Promise<Remito> {
     return this.remitoRepo.save(remito);
   }
 
-  // ── Documentación ───────────────────────────────────────────────────────
-
   async guardarDocumentacion(doc: Documentacion): Promise<Documentacion> {
     return this.documentacionRepo.save(doc);
   }
 
-  // ── Estado ──────────────────────────────────────────────────────────────
-
-  async buscarTodosEstados(): Promise<Estado[]> {
-    return this.estadoRepo.find();
-  }
-
-  // ── Persistencia integral de recepción ──────────────────────────────────
+  // ── Persistencia integral de recepción (STI) ────────────────────────────
 
   async guardarRecepcion(
     bolsin: Bolsin,
     remitos: Remito[],
     documentaciones: Documentacion[],
   ): Promise<void> {
+    const estadoBolsin = bolsin.getEstadoActual();
+    if (estadoBolsin) {
+      await this.guardarEstado(estadoBolsin);
+    }
+
+    for (const remito of remitos) {
+      const estadoRemito = remito.getEstado();
+      if (estadoRemito) {
+        await this.guardarEstado(estadoRemito);
+      }
+    }
+
+    for (const doc of documentaciones) {
+      const estadoDoc = doc.getEstadoActual();
+      if (estadoDoc) {
+        await this.guardarEstado(estadoDoc);
+      }
+    }
+
     await this.guardarBolsin(bolsin);
     for (const remito of remitos) {
       await this.guardarRemito(remito);

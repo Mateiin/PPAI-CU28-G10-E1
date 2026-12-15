@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { AmbitoEstado, Estado } from '../../dominio/entities/estado.entity';
+import { EnBolsinEnviado } from '../../dominio/entities/estados';
 import { TipoDocumento } from '../../dominio/entities/tipo-documento.entity';
 import { Empleado } from '../../dominio/entities/empleado.entity';
 import { ComisionMedica } from '../../dominio/entities/comision-medica.entity';
@@ -32,13 +33,19 @@ async function seedExtra() {
     getRepositoryToken(CambioEstadoDocumentacion),
   );
 
-  // Reutilizar datos maestros ya existentes
-  const estadoEnBolsinEnviado = await estadoRepo.findOneOrFail({
-    where: { nombre: 'EnBolsinEnviado', ambito: AmbitoEstado.BOLSIN },
-  });
-  const estadoDocEnBolsinEnviado = await estadoRepo.findOneOrFail({
-    where: { nombre: 'EnBolsinEnviado', ambito: AmbitoEstado.DOCUMENTACION },
-  });
+  // Reutilizar estados iniciales EnBolsinEnviado por ámbito (creándolos si faltan)
+  const estadoBolsinEnviado =
+    (await estadoRepo.findOne({ where: { nombre: 'EnBolsinEnviado', ambito: AmbitoEstado.BOLSIN } })) ??
+    (await estadoRepo.save(EnBolsinEnviado.new(AmbitoEstado.BOLSIN)));
+
+  const estadoRemitoEnviado =
+    (await estadoRepo.findOne({ where: { nombre: 'EnBolsinEnviado', ambito: AmbitoEstado.REMITO } })) ??
+    (await estadoRepo.save(EnBolsinEnviado.new(AmbitoEstado.REMITO)));
+
+  const estadoDocEnviado =
+    (await estadoRepo.findOne({ where: { nombre: 'EnBolsinEnviado', ambito: AmbitoEstado.DOCUMENTACION } })) ??
+    (await estadoRepo.save(EnBolsinEnviado.new(AmbitoEstado.DOCUMENTACION)));
+
   const tipoExpediente = await tipoDocRepo.findOneOrFail({ where: { nombre: 'Expediente' } });
   const tipoEstudioMedico = await tipoDocRepo.findOneOrFail({ where: { nombre: 'EstudioMedico' } });
   const cmOrigen = await cmRepo.findOneOrFail({ where: { codigo: 'CMC-001' } });
@@ -47,19 +54,53 @@ async function seedExtra() {
 
   const suffix = Date.now();
 
-  const doc1 = await docRepo.save(docRepo.create({ numero: `DOC-A${suffix}`, asunto: 'Expediente de prueba correcta', tipoDocumento: tipoExpediente, cEstadosDocumento: [] }));
-  const doc2 = await docRepo.save(docRepo.create({ numero: `DOC-B${suffix}`, asunto: 'Estudio médico completo', tipoDocumento: tipoEstudioMedico, cEstadosDocumento: [] }));
-  const doc3 = await docRepo.save(docRepo.create({ numero: `DOC-C${suffix}`, asunto: 'Expediente con hojas faltantes', tipoDocumento: tipoExpediente, cEstadosDocumento: [] }));
-  const doc4 = await docRepo.save(docRepo.create({ numero: `DOC-D${suffix}`, asunto: 'Expediente destino incorrecto', tipoDocumento: tipoExpediente, cEstadosDocumento: [] }));
+  const doc1 = await docRepo.save(
+    docRepo.create({
+      numero: `DOC-A${suffix}`,
+      asunto: 'Expediente de prueba correcta',
+      tipoDocumento: tipoExpediente,
+      estadoActual: estadoDocEnviado,
+      cEstadosDocumento: [],
+    }),
+  );
+  const doc2 = await docRepo.save(
+    docRepo.create({
+      numero: `DOC-B${suffix}`,
+      asunto: 'Estudio médico completo',
+      tipoDocumento: tipoEstudioMedico,
+      estadoActual: estadoDocEnviado,
+      cEstadosDocumento: [],
+    }),
+  );
+  const doc3 = await docRepo.save(
+    docRepo.create({
+      numero: `DOC-C${suffix}`,
+      asunto: 'Expediente con hojas faltantes',
+      tipoDocumento: tipoExpediente,
+      estadoActual: estadoDocEnviado,
+      cEstadosDocumento: [],
+    }),
+  );
+  const doc4 = await docRepo.save(
+    docRepo.create({
+      numero: `DOC-D${suffix}`,
+      asunto: 'Expediente destino incorrecto',
+      tipoDocumento: tipoExpediente,
+      estadoActual: estadoDocEnviado,
+      cEstadosDocumento: [],
+    }),
+  );
 
   for (const doc of [doc1, doc2, doc3, doc4]) {
-    await ctrlDocRepo.save(
-      CambioEstadoDocumentacion.new(estadoDocEnBolsinEnviado, new Date(), doc),
-    );
+    await ctrlDocRepo.save(CambioEstadoDocumentacion.new(estadoDocEnviado, new Date(), doc));
   }
 
   const remito = await remitoRepo.save(
-    remitoRepo.create({ numero: `REM-${suffix}`, fecha: new Date() }),
+    remitoRepo.create({
+      numero: `REM-${suffix}`,
+      fecha: new Date(),
+      estado: estadoRemitoEnviado,
+    }),
   );
   for (const doc of [doc1, doc2, doc3, doc4]) {
     await detalleRemitoRepo.save(
@@ -75,6 +116,7 @@ async function seedExtra() {
       nroPrecinto: `PREC-${suffix}`,
       origen: cmOrigen,
       destino: cmDestino,
+      estadoActual: estadoBolsinEnviado,
       cEstadosBolsin: [],
     }),
   );
@@ -83,7 +125,7 @@ async function seedExtra() {
   await remitoRepo.save(remito);
 
   await ctrlBolsinRepo.save(
-    CambioEstadoBolsin.new(estadoEnBolsinEnviado, new Date(), bolsin, empleado),
+    CambioEstadoBolsin.new(estadoBolsinEnviado, new Date(), bolsin, empleado),
   );
 
   console.log(`Bolsín extra creado: ${bolsin.getNroBolsin()} — listo para recepcionar.`);

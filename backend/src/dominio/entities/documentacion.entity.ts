@@ -41,6 +41,10 @@ export class Documentacion {
   @JoinColumn({ name: 'tipo_documento_id' })
   tipoDocumento: TipoDocumento;
 
+  @ManyToOne(() => Estado, { nullable: true, eager: true })
+  @JoinColumn({ name: 'estado_actual_id' })
+  estadoActual: Estado | null;
+
   @OneToMany(() => DetalleRemito, (dr) => dr.documentacion)
   detallesRemito: DetalleRemito[];
 
@@ -78,8 +82,12 @@ export class Documentacion {
     );
   }
 
+  getEstadoActual(): Estado | null {
+    return this.estadoActual ?? this.getCambioEstadoActual()?.getEstado() ?? null;
+  }
+
   getEstadoActualNombre(): string | null {
-    return this.getCambioEstadoActual()?.getNombreEstado() ?? null;
+    return this.getEstadoActual()?.getNombre() ?? null;
   }
 
   obtenerInformacion(): InformacionDocumentacion {
@@ -92,83 +100,60 @@ export class Documentacion {
     };
   }
 
-  // ── Transiciones de estado ─────────────────────────────────────────────
+  // ── Patrón State (Contexto Documentación) ──────────────────────────────
 
-  // 59.crearCEDoc()
-  crearCEDoc(
-    estado: Estado,
-    fechaHoraInicio: Date,
-    empleado: Empleado,
-  ): CambioEstadoDocumentacion {
+  setEstado(estado: Estado): void {
+    this.estadoActual = estado;
+  }
+
+  setCambioEstado(cambioEstado: CambioEstadoDocumentacion): void {
     if (!this.cEstadosDocumento) {
       this.cEstadosDocumento = [];
     }
+    this.cEstadosDocumento.push(cambioEstado);
+  }
 
-    const actual = this.getCambioEstadoActual();
-    if (actual && actual.sosUltimo()) {
-      actual.setFechaYHoraFin(fechaHoraInicio);
+  private obtenerEstadoActualObligatorio(): Estado {
+    const estado = this.getEstadoActual();
+    if (!estado) {
+      throw new Error(`La documentación ${this.numero} no tiene un estado actual asignado`);
     }
-
-    const nuevo = CambioEstadoDocumentacion.new(estado, fechaHoraInicio, this, empleado);
-    this.cEstadosDocumento.push(nuevo);
-    return nuevo;
+    return estado;
   }
 
-  // 56.aceptarDoc()
-  aceptarDoc(estado: Estado, fechaHoraActual: Date, empleado: Empleado): void {
-    this.crearCEDoc(estado, fechaHoraActual, empleado);
+  aceptarDoc(empleadoLogueado: Empleado, fechaHoraActual: Date): void {
+    this.obtenerEstadoActualObligatorio().aceptarDoc(
+      empleadoLogueado,
+      fechaHoraActual,
+      this.cEstadosDocumento ?? [],
+      this,
+    );
   }
 
-  rechazarDoc(estado: Estado, fechaHoraActual: Date, empleado: Empleado): void {
-    this.crearCEDoc(estado, fechaHoraActual, empleado);
+  registrarFaltante(empleadoLogueado: Empleado, fechaHoraActual: Date): void {
+    this.obtenerEstadoActualObligatorio().registrarFaltante(
+      empleadoLogueado,
+      fechaHoraActual,
+      this.cEstadosDocumento ?? [],
+      this,
+    );
   }
 
-  registrarFaltante(estado: Estado, fechaHoraActual: Date, empleado: Empleado): void {
-    this.crearCEDoc(estado, fechaHoraActual, empleado);
+  rechazarDoc(empleadoLogueado: Empleado, fechaHoraActual: Date): void {
+    this.obtenerEstadoActualObligatorio().rechazarDoc(
+      empleadoLogueado,
+      fechaHoraActual,
+      this.cEstadosDocumento ?? [],
+      this,
+    );
   }
 
-  redirigirDocumentacion(estado: Estado, fechaHoraActual: Date, empleado: Empleado): void {
-    this.crearCEDoc(estado, fechaHoraActual, empleado);
-  }
-
-  procesarRecepcion(
-    opcion: string | undefined,
-    estados: Estado[],
-    fechaHoraActual: Date,
-    empleado: Empleado,
-  ): void {
-    switch (opcion) {
-      case 'rechazar': {
-        const estado = estados.find(
-          (e) => e.esAmbitoDocumentacion() && e.esRecibidaYRechazada(),
-        );
-        if (!estado) throw new Error('Estado RecibidaYRechazada no encontrado');
-        this.rechazarDoc(estado, fechaHoraActual, empleado);
-        break;
-      }
-      case 'faltante': {
-        const estado = estados.find(
-          (e) => e.esAmbitoDocumentacion() && e.esNoRecibida(),
-        );
-        if (!estado) throw new Error('Estado NoRecibida no encontrado');
-        this.registrarFaltante(estado, fechaHoraActual, empleado);
-        break;
-      }
-      case 'redirigir': {
-        const estado = estados.find(
-          (e) => e.esAmbitoDocumentacion() && e.esParaRedirigir(),
-        );
-        if (!estado) throw new Error('Estado ParaRedirigir no encontrado');
-        this.redirigirDocumentacion(estado, fechaHoraActual, empleado);
-        break;
-      }
-      default: {
-        const estado = estados.find(
-          (e) => e.esAmbitoDocumentacion() && e.esRecibidaYAceptada(),
-        );
-        if (!estado) throw new Error('Estado RecibidaYAceptada no encontrado');
-        this.aceptarDoc(estado, fechaHoraActual, empleado);
-      }
-    }
+  redirigirDocumentacion(empleadoLogueado: Empleado, fechaHoraActual: Date): void {
+    this.obtenerEstadoActualObligatorio().redirigirDocumentacion(
+      empleadoLogueado,
+      fechaHoraActual,
+      this.cEstadosDocumento ?? [],
+      this,
+    );
   }
 }

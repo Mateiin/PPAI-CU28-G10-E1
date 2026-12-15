@@ -70,24 +70,24 @@ export class Remito {
     };
   }
 
-  // 53.recibirRemito()
-  recibirRemito(estado: Estado, _fecha: Date): void {
-    this.setEstado(estado);
-  }
+  // ── Patrón State (Contexto Remito) ─────────────────────────────────────
 
-  // 54.setEstado()
   setEstado(estado: Estado): void {
     this.estado = estado;
   }
 
-  actualizarDocumentaciones(
-    opcionesPorDoc: Map<number, string>,
-    estados: Estado[],
+  recibirRemito(
+    empleadoLogueado: Empleado,
     fechaHoraActual: Date,
-    empleado: Empleado,
+    opcionesPorDoc: Map<number, string>,
   ): Documentacion[] {
+    if (!this.estado) {
+      throw new Error(`El remito ${this.numero} no tiene un estado actual asignado`);
+    }
+    this.estado.recibirRemito(this);
+
     return this.tomarDocumentacion().map((detalle) =>
-      detalle.actualizarEstadoDoc(opcionesPorDoc, estados, fechaHoraActual, empleado),
+      detalle.actualizarEstadoDoc(empleadoLogueado, fechaHoraActual, opcionesPorDoc),
     );
   }
 }

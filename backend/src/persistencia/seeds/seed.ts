@@ -5,6 +5,20 @@ import { Repository } from 'typeorm';
 
 import { ComisionMedica } from '../../dominio/entities/comision-medica.entity';
 import { Estado, AmbitoEstado } from '../../dominio/entities/estado.entity';
+import {
+  EnBolsinEnviado,
+  RecibidoEnCMDestino,
+  RecibidoYAceptado,
+  RecibidaYAceptada,
+  NoRecibida,
+  RecibidaYRechazada,
+  ParaRedirigir,
+  Preparado,
+  EnBolsinSaliente,
+  Registrada,
+  EnRemito,
+  DeBaja,
+} from '../../dominio/entities/estados';
 import { TipoDocumento } from '../../dominio/entities/tipo-documento.entity';
 import { Empleado } from '../../dominio/entities/empleado.entity';
 import { Usuario } from '../../dominio/entities/usuario.entity';
@@ -36,29 +50,31 @@ async function seed() {
     getRepositoryToken(CambioEstadoDocumentacion),
   );
 
-  // ── Estados ─────────────────────────────────────────────────────────────
-  const estados = await estadoRepo.save([
-    // Bolsín
-    estadoRepo.create({ nombre: 'Preparado', ambito: AmbitoEstado.BOLSIN, descripcion: 'Bolsín preparado para envío' }),
-    estadoRepo.create({ nombre: 'EnBolsinSaliente', ambito: AmbitoEstado.BOLSIN, descripcion: 'Bolsín saliente' }),
-    estadoRepo.create({ nombre: 'EnBolsinEnviado', ambito: AmbitoEstado.BOLSIN, descripcion: 'Bolsín enviado en tránsito' }),
-    estadoRepo.create({ nombre: 'RecibidoEnCMDestino', ambito: AmbitoEstado.BOLSIN, descripcion: 'Bolsín recibido en CM destino' }),
-    // Remito
-    estadoRepo.create({ nombre: 'RecibidoYAceptado', ambito: AmbitoEstado.REMITO, descripcion: 'Remito recibido y aceptado' }),
-    // Documentación
-    estadoRepo.create({ nombre: 'Registrada', ambito: AmbitoEstado.DOCUMENTACION, descripcion: 'Documentación registrada' }),
-    estadoRepo.create({ nombre: 'EnRemito', ambito: AmbitoEstado.DOCUMENTACION, descripcion: 'Documentación en remito' }),
-    estadoRepo.create({ nombre: 'EnBolsinSaliente', ambito: AmbitoEstado.DOCUMENTACION, descripcion: 'Documentación en bolsín saliente' }),
-    estadoRepo.create({ nombre: 'EnBolsinEnviado', ambito: AmbitoEstado.DOCUMENTACION, descripcion: 'Documentación en bolsín enviado' }),
-    estadoRepo.create({ nombre: 'NoRecibida', ambito: AmbitoEstado.DOCUMENTACION, descripcion: 'Documentación no recibida (faltante)' }),
-    estadoRepo.create({ nombre: 'RecibidaYRechazada', ambito: AmbitoEstado.DOCUMENTACION, descripcion: 'Documentación recibida y rechazada' }),
-    estadoRepo.create({ nombre: 'RecibidaYAceptada', ambito: AmbitoEstado.DOCUMENTACION, descripcion: 'Documentación recibida y aceptada' }),
-    estadoRepo.create({ nombre: 'ParaRedirigir', ambito: AmbitoEstado.DOCUMENTACION, descripcion: 'Documentación para redirigir' }),
-    estadoRepo.create({ nombre: 'DeBaja', ambito: AmbitoEstado.DOCUMENTACION, descripcion: 'Documentación dada de baja' }),
-  ]);
+  // ── Estados concretos (Patrón State con STI) ────────────────────────────
+  const estadoBolsinEnBolsinEnviado = EnBolsinEnviado.new(AmbitoEstado.BOLSIN);
+  const estadoRemitoEnBolsinEnviado = EnBolsinEnviado.new(AmbitoEstado.REMITO);
+  const estadoDocEnBolsinEnviado = EnBolsinEnviado.new(AmbitoEstado.DOCUMENTACION);
 
-  const estadoEnBolsinEnviado = estados.find((e) => e.esEnviado() && e.esAmbitoBolsin())!;
-  const estadoDocEnBolsinEnviado = estados.find((e) => e.esEnviado() && e.esAmbitoDocumentacion())!;
+  await estadoRepo.save([
+    // Bolsín
+    Preparado.new(),
+    EnBolsinSaliente.new(AmbitoEstado.BOLSIN),
+    estadoBolsinEnBolsinEnviado,
+    RecibidoEnCMDestino.new(),
+    // Remito
+    estadoRemitoEnBolsinEnviado,
+    RecibidoYAceptado.new(),
+    // Documentación
+    Registrada.new(),
+    EnRemito.new(),
+    EnBolsinSaliente.new(AmbitoEstado.DOCUMENTACION),
+    estadoDocEnBolsinEnviado,
+    NoRecibida.new(),
+    RecibidaYRechazada.new(),
+    RecibidaYAceptada.new(),
+    ParaRedirigir.new(),
+    DeBaja.new(),
+  ]);
 
   // ── Comisiones Médicas ───────────────────────────────────────────────────
   const cmOrigen = await cmRepo.save(
@@ -87,11 +103,43 @@ async function seed() {
     tipoDocRepo.create({ nombre: 'EstudioMedico', descripcion: 'Estudio médico' }),
   );
 
-  // ── Documentaciones ─────────────────────────────────────────────────────
-  const doc1 = await docRepo.save(docRepo.create({ numero: 'DOC-001', asunto: 'Expediente 123 - correcta', tipoDocumento: tipoExpediente, cEstadosDocumento: [] }));
-  const doc2 = await docRepo.save(docRepo.create({ numero: 'DOC-002', asunto: 'Estudio médico completo', tipoDocumento: tipoEstudioMedico, cEstadosDocumento: [] }));
-  const doc3 = await docRepo.save(docRepo.create({ numero: 'DOC-003', asunto: 'Expediente con hojas faltantes', tipoDocumento: tipoExpediente, cEstadosDocumento: [] }));
-  const doc4 = await docRepo.save(docRepo.create({ numero: 'DOC-004', asunto: 'Expediente destino incorrecto', tipoDocumento: tipoExpediente, cEstadosDocumento: [] }));
+  // ── Documentaciones en estado inicial EnBolsinEnviado ───────────────────
+  const doc1 = await docRepo.save(
+    docRepo.create({
+      numero: 'DOC-001',
+      asunto: 'Expediente 123 - correcta',
+      tipoDocumento: tipoExpediente,
+      estadoActual: estadoDocEnBolsinEnviado,
+      cEstadosDocumento: [],
+    }),
+  );
+  const doc2 = await docRepo.save(
+    docRepo.create({
+      numero: 'DOC-002',
+      asunto: 'Estudio médico completo',
+      tipoDocumento: tipoEstudioMedico,
+      estadoActual: estadoDocEnBolsinEnviado,
+      cEstadosDocumento: [],
+    }),
+  );
+  const doc3 = await docRepo.save(
+    docRepo.create({
+      numero: 'DOC-003',
+      asunto: 'Expediente con hojas faltantes',
+      tipoDocumento: tipoExpediente,
+      estadoActual: estadoDocEnBolsinEnviado,
+      cEstadosDocumento: [],
+    }),
+  );
+  const doc4 = await docRepo.save(
+    docRepo.create({
+      numero: 'DOC-004',
+      asunto: 'Expediente destino incorrecto',
+      tipoDocumento: tipoExpediente,
+      estadoActual: estadoDocEnBolsinEnviado,
+      cEstadosDocumento: [],
+    }),
+  );
 
   for (const doc of [doc1, doc2, doc3, doc4]) {
     await ctrlDocRepo.save(
@@ -99,9 +147,13 @@ async function seed() {
     );
   }
 
-  // ── Remito + DetalleRemito ──────────────────────────────────────────────
+  // ── Remito en estado inicial EnBolsinEnviado + DetalleRemito ────────────
   const remito = await remitoRepo.save(
-    remitoRepo.create({ numero: 'REM-001', fecha: new Date('2026-06-21') }),
+    remitoRepo.create({
+      numero: 'REM-001',
+      fecha: new Date('2026-06-21'),
+      estado: estadoRemitoEnBolsinEnviado,
+    }),
   );
   for (const doc of [doc1, doc2, doc3, doc4]) {
     await detalleRemitoRepo.save(
@@ -109,7 +161,7 @@ async function seed() {
     );
   }
 
-  // ── Bolsín en estado EnBolsinEnviado ────────────────────────────────────
+  // ── Bolsín en estado inicial EnBolsinEnviado ────────────────────────────
   const bolsin = await bolsinRepo.save(
     bolsinRepo.create({
       nroBolsin: 'BOL-001',
@@ -118,6 +170,7 @@ async function seed() {
       nroPrecinto: 'PREC-001',
       origen: cmOrigen,
       destino: cmDestino,
+      estadoActual: estadoBolsinEnBolsinEnviado,
       cEstadosBolsin: [],
     }),
   );
@@ -126,13 +179,19 @@ async function seed() {
   await remitoRepo.save(remito);
 
   await ctrlBolsinRepo.save(
-    CambioEstadoBolsin.new(estadoEnBolsinEnviado, new Date('2026-06-21T08:00:00'), bolsin, empleado),
+    CambioEstadoBolsin.new(
+      estadoBolsinEnBolsinEnviado,
+      new Date('2026-06-21T08:00:00'),
+      bolsin,
+      empleado,
+    ),
   );
 
-  console.log(`Seed completado.
+  console.log(`Seed completado (Patrón State STI).
   - Usuario: ana.gonzalez (id: ${usuario.getId()})
-  - Bolsín: BOL-001 (id: ${bolsin.getId()}) — estado: EnBolsinEnviado
-  - 4 documentaciones en estado EnBolsinEnviado`);
+  - Bolsín: BOL-001 (id: ${bolsin.getId()}) — estadoActual: EnBolsinEnviado
+  - Remito: REM-001 — estado: EnBolsinEnviado
+  - 4 documentaciones en estadoActual: EnBolsinEnviado`);
 
   await app.close();
 }

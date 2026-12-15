@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException, Scope } from '@nestjs/common';
 
 import { Bolsin } from '../dominio/entities/bolsin.entity';
-import { Estado } from '../dominio/entities/estado.entity';
 import { Empleado } from '../dominio/entities/empleado.entity';
 import { ComisionMedica } from '../dominio/entities/comision-medica.entity';
 import { InformacionRemito } from '../dominio/entities/remito.entity';
@@ -29,8 +28,6 @@ export class GestorRegRecepBolsin {
   private cmDestinoEmpleado: ComisionMedica | null = null;
   private listaBolsinesEnviados: Bolsin[] = [];
   private bolsinSeleccionado: Bolsin | null = null;
-  private estadoRecibidoEnCMDestino: Estado | null = null;
-  private estadoRecibidoYAceptado: Estado | null = null;
   private fechaHoraActual: Date | null = null;
   private confirmacionDeSeleccion: boolean | null = null;
   private opcionesSeleccionadas: Map<number, string> = new Map();
@@ -110,29 +107,11 @@ export class GestorRegRecepBolsin {
     return this.confirmacionDeSeleccion;
   }
 
-  // ── Pasos 38-41 ────────────────────────────────────────────────────────
-
-  buscarEstadoRecibidoEnCMD(estados: Estado[]): Estado | null {
-    this.estadoRecibidoEnCMDestino =
-      estados.find((e) => e.esAmbitoBolsin() && e.esRecibidoEnCMDestino()) ?? null;
-    return this.estadoRecibidoEnCMDestino;
-  }
-
-  // ── Pasos 42-44 ────────────────────────────────────────────────────────
-
-  buscarEstadoRecibidoYAceptado(estados: Estado[]): Estado | null {
-    this.estadoRecibidoYAceptado =
-      estados.find((e) => e.esAmbitoRemito() && e.esRecibidoYAceptado()) ?? null;
-    return this.estadoRecibidoYAceptado;
-  }
-
-  // ── Paso 47 ────────────────────────────────────────────────────────────
+  // ── Método de enganche (Patrón State) ──────────────────────────────────
 
   obtenerFechaHoraActual(): Date {
     return new Date();
   }
-
-  // ── Paso 37: orquestador principal ─────────────────────────────────────
 
   async registrarRecepcionDeBolsin(solicitud: SolicitudRecepcionBolsin): Promise<Bolsin> {
     await this.buscarEmpleadoLogueado(solicitud.usuarioId);
@@ -142,28 +121,16 @@ export class GestorRegRecepBolsin {
     this.tomarOpcionDeRecepcionSeleccionada(solicitud.opciones);
     this.tomarConfDeSelec(solicitud.opciones);
 
-    const todosLosEstados = await this.repositorio.buscarTodosEstados();
-    this.buscarEstadoRecibidoEnCMD(todosLosEstados);
-    this.buscarEstadoRecibidoYAceptado(todosLosEstados);
-
-    if (!this.estadoRecibidoEnCMDestino) {
-      throw new NotFoundException('Estado RecibidoEnCMDestino no encontrado');
-    }
-    if (!this.estadoRecibidoYAceptado) {
-      throw new NotFoundException('Estado RecibidoYAceptado no encontrado');
-    }
-
     const bolsin = this.bolsinSeleccionado!;
     const empleado = this.empleadoLogueado!;
     this.fechaHoraActual = this.obtenerFechaHoraActual();
 
-    bolsin.registrarRecepcion(this.estadoRecibidoEnCMDestino, this.fechaHoraActual, empleado);
-    bolsin.recibirRemitos(this.estadoRecibidoYAceptado, this.fechaHoraActual);
-    const docsActualizadas = bolsin.actualizarDocumentaciones(
-      this.opcionesSeleccionadas,
-      todosLosEstados,
-      this.fechaHoraActual,
+    // Patrón State: el bolsín, sus remitos y documentaciones delegan a su Estado actual
+    bolsin.registrarRecepcion(empleado, this.fechaHoraActual);
+    const docsActualizadas = bolsin.recibirRemitos(
       empleado,
+      this.fechaHoraActual,
+      this.opcionesSeleccionadas,
     );
 
     await this.repositorio.guardarRecepcion(bolsin, bolsin.getRemitos(), docsActualizadas);

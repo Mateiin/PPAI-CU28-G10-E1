@@ -1,7 +1,6 @@
 import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
 import { Remito } from './remito.entity';
 import { Documentacion, InformacionDocumentacion } from './documentacion.entity';
-import { Estado } from './estado.entity';
 import { Empleado } from './empleado.entity';
 
 @Entity('detalle_remito')
@@ -37,15 +36,26 @@ export class DetalleRemito {
     return this.documentacion.obtenerInformacion();
   }
 
-  // 55.actualizarEstadoDoc()
   actualizarEstadoDoc(
-    opcionesPorDoc: Map<number, string>,
-    estados: Estado[],
+    empleadoLogueado: Empleado,
     fechaHoraActual: Date,
-    empleado: Empleado,
+    opcionesPorDoc: Map<number, string>,
   ): Documentacion {
     const opcion = opcionesPorDoc.get(this.documentacion.getId());
-    this.documentacion.procesarRecepcion(opcion, estados, fechaHoraActual, empleado);
+    switch (opcion) {
+      case 'faltante':
+        this.documentacion.registrarFaltante(empleadoLogueado, fechaHoraActual);
+        break;
+      case 'rechazar':
+        this.documentacion.rechazarDoc(empleadoLogueado, fechaHoraActual);
+        break;
+      case 'redirigir':
+        this.documentacion.redirigirDocumentacion(empleadoLogueado, fechaHoraActual);
+        break;
+      default:
+        this.documentacion.aceptarDoc(empleadoLogueado, fechaHoraActual);
+        break;
+    }
     return this.documentacion;
   }
 }

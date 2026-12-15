@@ -11,6 +11,7 @@ import { Sesion } from './dominio/entities/sesion.entity';
 import { TipoDocumento } from './dominio/entities/tipo-documento.entity';
 import { ComisionMedica } from './dominio/entities/comision-medica.entity';
 import { Estado } from './dominio/entities/estado.entity';
+import { ESTADOS_CONCRETOS } from './dominio/entities/estados';
 import { CambioEstadoBolsin } from './dominio/entities/cambio-estado-bolsin.entity';
 import { CambioEstadoDocumentacion } from './dominio/entities/cambio-estado-documentacion.entity';
 
@@ -32,6 +33,7 @@ import { RecepcionBolsinRepository } from './persistencia/repositories/recepcion
       TipoDocumento,
       ComisionMedica,
       Estado,
+      ...ESTADOS_CONCRETOS,
       CambioEstadoBolsin,
       CambioEstadoDocumentacion,
     ]),

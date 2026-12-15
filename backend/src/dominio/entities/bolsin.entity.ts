@@ -38,6 +38,10 @@ export class Bolsin {
   @JoinColumn({ name: 'origen_id' })
   origen: ComisionMedica | null;
 
+  @ManyToOne(() => Estado, { nullable: true, eager: true })
+  @JoinColumn({ name: 'estado_actual_id' })
+  estadoActual: Estado | null;
+
   @OneToMany(() => Remito, (r) => r.bolsin, { eager: true })
   remitos: Remito[];
 
@@ -97,13 +101,17 @@ export class Bolsin {
     );
   }
 
+  getEstadoActual(): Estado | null {
+    return this.estadoActual ?? this.getCambioEstadoActual()?.getEstado() ?? null;
+  }
+
   getNombreEstadoActual(): string | null {
-    return this.getCambioEstadoActual()?.getNombreEstado() ?? null;
+    return this.getEstadoActual()?.getNombre() ?? null;
   }
 
   // 12.sosEnviado()
   sosEnviado(): boolean {
-    return this.getCambioEstadoActual()?.sosEnviado() ?? false;
+    return this.getEstadoActual()?.esEnviado() ?? false;
   }
 
   // 16.esTuCMDestino()
@@ -120,41 +128,39 @@ export class Bolsin {
     return this.getRemitos().flatMap((r) => r.obtenerDocumentaciones());
   }
 
-  // ── Comportamiento y transiciones de recepción ─────────────────────────
+  // ── Patrón State (Contexto Bolsín) ─────────────────────────────────────
 
-  // 51.crearCEBolsin()
-  crearCEBolsin(fecha: Date, estado: Estado, empleado: Empleado): void {
+  setEstado(estado: Estado): void {
+    this.estadoActual = estado;
+  }
+
+  setCambioEstado(cambioEstado: CambioEstadoBolsin): void {
     if (!this.cEstadosBolsin) {
       this.cEstadosBolsin = [];
     }
-    const actual = this.getCambioEstadoActual();
-    if (actual && actual.sosUltimo()) {
-      actual.setFechaHoraFin(fecha);
+    this.cEstadosBolsin.push(cambioEstado);
+  }
+
+  registrarRecepcion(empleadoLogueado: Empleado, fechaHoraActual: Date): void {
+    const estado = this.getEstadoActual();
+    if (!estado) {
+      throw new Error(`El bolsín ${this.nroBolsin} no tiene un estado actual asignado`);
     }
-
-    const nuevo = CambioEstadoBolsin.new(estado, fecha, this, empleado);
-    this.cEstadosBolsin.push(nuevo);
+    estado.registrarRecepcion(
+      empleadoLogueado,
+      this,
+      fechaHoraActual,
+      this.cEstadosBolsin ?? [],
+    );
   }
 
-  // 49.registrarRecepcion()
-  registrarRecepcion(estado: Estado, fechaHoraActual: Date, empleado: Empleado): void {
-    this.crearCEBolsin(fechaHoraActual, estado, empleado);
-  }
-
-  recibirRemitos(estadoRemito: Estado, fechaHoraActual: Date): void {
-    for (const remito of this.getRemitos()) {
-      remito.recibirRemito(estadoRemito, fechaHoraActual);
-    }
-  }
-
-  actualizarDocumentaciones(
-    opcionesPorDoc: Map<number, string>,
-    estados: Estado[],
+  recibirRemitos(
+    empleadoLogueado: Empleado,
     fechaHoraActual: Date,
-    empleado: Empleado,
+    opcionesPorDoc: Map<number, string>,
   ): Documentacion[] {
     return this.getRemitos().flatMap((remito) =>
-      remito.actualizarDocumentaciones(opcionesPorDoc, estados, fechaHoraActual, empleado),
+      remito.recibirRemito(empleadoLogueado, fechaHoraActual, opcionesPorDoc),
     );
   }
 }

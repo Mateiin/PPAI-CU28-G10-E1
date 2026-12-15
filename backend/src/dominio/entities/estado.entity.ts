@@ -1,4 +1,10 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, TableInheritance } from 'typeorm';
+import type { Bolsin } from './bolsin.entity';
+import type { Remito } from './remito.entity';
+import type { Documentacion } from './documentacion.entity';
+import type { Empleado } from './empleado.entity';
+import type { CambioEstadoBolsin } from './cambio-estado-bolsin.entity';
+import type { CambioEstadoDocumentacion } from './cambio-estado-documentacion.entity';
 
 export enum AmbitoEstado {
   BOLSIN = 'Bolsin',
@@ -7,7 +13,8 @@ export enum AmbitoEstado {
 }
 
 @Entity('estado')
-export class Estado {
+@TableInheritance({ column: { type: 'varchar', name: 'tipo_estado' } })
+export abstract class Estado {
   @PrimaryGeneratedColumn()
   id: number;
 
@@ -19,6 +26,8 @@ export class Estado {
 
   @Column({ name: 'ambito', type: 'varchar' })
   ambito: AmbitoEstado;
+
+  // ── Getters ────────────────────────────────────────────────────────────
 
   getId(): number {
     return this.id;
@@ -36,50 +45,146 @@ export class Estado {
     return this.ambito;
   }
 
-  // 15.esEnviado()
+  // ── Predicados de estado (sobrescritos por las subclases concretas) ────
+
   esEnviado(): boolean {
-    return this.nombre === 'EnBolsinEnviado';
+    return false;
   }
 
-  // 39.esAmbitoBolsin()
+  esRecibidoEnCMDestino(): boolean {
+    return false;
+  }
+
+  esRecibidoYAceptado(): boolean {
+    return false;
+  }
+
+  esRecibidaYAceptada(): boolean {
+    return false;
+  }
+
+  esNoRecibida(): boolean {
+    return false;
+  }
+
+  esRecibidaYRechazada(): boolean {
+    return false;
+  }
+
+  esParaRedirigir(): boolean {
+    return false;
+  }
+
   esAmbitoBolsin(): boolean {
     return this.ambito === AmbitoEstado.BOLSIN;
   }
 
-  // 40.esRecibidoEnCMDestino()
-  esRecibidoEnCMDestino(): boolean {
-    return this.nombre === 'RecibidoEnCMDestino';
-  }
-
-  // 42.esAmbitoRemito()
   esAmbitoRemito(): boolean {
     return this.ambito === AmbitoEstado.REMITO;
   }
 
-  // 43.esRecibidoYAceptado()
-  esRecibidoYAceptado(): boolean {
-    return this.nombre === 'RecibidoYAceptado';
-  }
-
-  // 45.esAmbitoDocumentacion()
   esAmbitoDocumentacion(): boolean {
     return this.ambito === AmbitoEstado.DOCUMENTACION;
   }
 
-  // 46.esRecibidaYAceptada()
-  esRecibidaYAceptada(): boolean {
-    return this.nombre === 'RecibidaYAceptada';
+  // ── Métodos de la Máquina de Estados (lanzan excepción si no aplica) ───
+
+  protected transicionNoPermitida(operacion: string): never {
+    throw new Error(
+      `Operación '${operacion}' no permitida desde el estado '${this.nombre}'`,
+    );
   }
 
-  esNoRecibida(): boolean {
-    return this.nombre === 'NoRecibida';
+  // Contexto Bolsín
+  registrarRecepcion(
+    _empleadoLogueado: Empleado,
+    _bolsin: Bolsin,
+    _fechaHoraActual: Date,
+    _cambioEstadoActual: CambioEstadoBolsin[],
+  ): void {
+    this.transicionNoPermitida('registrarRecepcion');
   }
 
-  esRecibidaYRechazada(): boolean {
-    return this.nombre === 'RecibidaYRechazada';
+  // Contexto Remito
+  recibirRemito(_remito: Remito): void {
+    this.transicionNoPermitida('recibirRemito');
   }
 
-  esParaRedirigir(): boolean {
-    return this.nombre === 'ParaRedirigir';
+  // Contexto Documentación — transiciones de recepción (CU28)
+  aceptarDoc(
+    _empleadoLogueado: Empleado,
+    _fechaHoraActual: Date,
+    _cambioEstadoActual: CambioEstadoDocumentacion[],
+    _documentacion: Documentacion,
+  ): void {
+    this.transicionNoPermitida('aceptarDoc');
+  }
+
+  rechazarDoc(
+    _empleadoLogueado: Empleado,
+    _fechaHoraActual: Date,
+    _cambioEstadoActual: CambioEstadoDocumentacion[],
+    _documentacion: Documentacion,
+  ): void {
+    this.transicionNoPermitida('rechazarDoc');
+  }
+
+  registrarFaltante(
+    _empleadoLogueado: Empleado,
+    _fechaHoraActual: Date,
+    _cambioEstadoActual: CambioEstadoDocumentacion[],
+    _documentacion: Documentacion,
+  ): void {
+    this.transicionNoPermitida('registrarFaltante');
+  }
+
+  redirigirDocumentacion(
+    _empleadoLogueado: Empleado,
+    _fechaHoraActual: Date,
+    _cambioEstadoActual: CambioEstadoDocumentacion[],
+    _documentacion: Documentacion,
+  ): void {
+    this.transicionNoPermitida('redirigirDocumentacion');
+  }
+
+  // Otros métodos de las máquinas de estados (fuera del alcance del CU28)
+  registrarDocumentacion(): void {
+    this.transicionNoPermitida('registrarDocumentacion');
+  }
+
+  incluirDocEnRemito(): void {
+    this.transicionNoPermitida('incluirDocEnRemito');
+  }
+
+  agregarDocumentacion(): void {
+    this.transicionNoPermitida('agregarDocumentacion');
+  }
+
+  cancelarRemito(): void {
+    this.transicionNoPermitida('cancelarRemito');
+  }
+
+  quitarDocumentacion(): void {
+    this.transicionNoPermitida('quitarDocumentacion');
+  }
+
+  quitarRemitos(): void {
+    this.transicionNoPermitida('quitarRemitos');
+  }
+
+  registrarRemitos(): void {
+    this.transicionNoPermitida('registrarRemitos');
+  }
+
+  agregarRemitos(): void {
+    this.transicionNoPermitida('agregarRemitos');
+  }
+
+  reenviarDoc(): void {
+    this.transicionNoPermitida('reenviarDoc');
+  }
+
+  darDeBajaDoc(): void {
+    this.transicionNoPermitida('darDeBajaDoc');
   }
 }

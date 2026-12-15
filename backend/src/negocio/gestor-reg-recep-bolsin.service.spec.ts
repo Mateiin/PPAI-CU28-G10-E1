@@ -5,7 +5,16 @@ import { Remito } from '../dominio/entities/remito.entity';
 import { DetalleRemito } from '../dominio/entities/detalle-remito.entity';
 import { Documentacion } from '../dominio/entities/documentacion.entity';
 import { TipoDocumento } from '../dominio/entities/tipo-documento.entity';
-import { Estado, AmbitoEstado } from '../dominio/entities/estado.entity';
+import { AmbitoEstado } from '../dominio/entities/estado.entity';
+import {
+  EnBolsinEnviado,
+  RecibidoEnCMDestino,
+  RecibidoYAceptado,
+  RecibidaYAceptada,
+  NoRecibida,
+  RecibidaYRechazada,
+  ParaRedirigir,
+} from '../dominio/entities/estados';
 import { ComisionMedica } from '../dominio/entities/comision-medica.entity';
 import { Empleado } from '../dominio/entities/empleado.entity';
 import { Usuario } from '../dominio/entities/usuario.entity';
@@ -13,26 +22,7 @@ import { Sesion } from '../dominio/entities/sesion.entity';
 import { CambioEstadoBolsin } from '../dominio/entities/cambio-estado-bolsin.entity';
 import { CambioEstadoDocumentacion } from '../dominio/entities/cambio-estado-documentacion.entity';
 
-function crearEstado(id: number, nombre: string, ambito: AmbitoEstado): Estado {
-  const e = new Estado();
-  e.id = id;
-  e.nombre = nombre;
-  e.ambito = ambito;
-  return e;
-}
-
-describe('GestorRegRecepBolsin (delegaciones OOP)', () => {
-  const estados = [
-    crearEstado(1, 'EnBolsinEnviado', AmbitoEstado.BOLSIN),
-    crearEstado(2, 'RecibidoEnCMDestino', AmbitoEstado.BOLSIN),
-    crearEstado(3, 'RecibidoYAceptado', AmbitoEstado.REMITO),
-    crearEstado(4, 'EnBolsinEnviado', AmbitoEstado.DOCUMENTACION),
-    crearEstado(5, 'RecibidaYAceptada', AmbitoEstado.DOCUMENTACION),
-    crearEstado(6, 'RecibidaYRechazada', AmbitoEstado.DOCUMENTACION),
-    crearEstado(7, 'NoRecibida', AmbitoEstado.DOCUMENTACION),
-    crearEstado(8, 'ParaRedirigir', AmbitoEstado.DOCUMENTACION),
-  ];
-
+describe('GestorRegRecepBolsin (Patrón State)', () => {
   function crearEscenario() {
     const cmOrigen = new ComisionMedica();
     cmOrigen.id = 1;
@@ -62,13 +52,18 @@ describe('GestorRegRecepBolsin (delegaciones OOP)', () => {
     tipo.id = 1;
     tipo.nombre = 'Expediente';
 
+    const estadoDocInicial = EnBolsinEnviado.new(AmbitoEstado.DOCUMENTACION);
+    const estadoRemitoInicial = EnBolsinEnviado.new(AmbitoEstado.REMITO);
+    const estadoBolsinInicial = EnBolsinEnviado.new(AmbitoEstado.BOLSIN);
+
     const doc1 = new Documentacion();
     doc1.id = 10;
     doc1.numero = 'DOC-001';
     doc1.asunto = 'Asunto 1';
     doc1.tipoDocumento = tipo;
+    doc1.estadoActual = estadoDocInicial;
     doc1.cEstadosDocumento = [
-      CambioEstadoDocumentacion.new(estados[3], new Date('2026-06-21T09:00:00'), doc1),
+      CambioEstadoDocumentacion.new(estadoDocInicial, new Date('2026-06-21T09:00:00'), doc1),
     ];
 
     const doc2 = new Documentacion();
@@ -76,8 +71,9 @@ describe('GestorRegRecepBolsin (delegaciones OOP)', () => {
     doc2.numero = 'DOC-002';
     doc2.asunto = 'Asunto 2';
     doc2.tipoDocumento = tipo;
+    doc2.estadoActual = estadoDocInicial;
     doc2.cEstadosDocumento = [
-      CambioEstadoDocumentacion.new(estados[3], new Date('2026-06-21T09:00:00'), doc2),
+      CambioEstadoDocumentacion.new(estadoDocInicial, new Date('2026-06-21T09:00:00'), doc2),
     ];
 
     const dr1 = new DetalleRemito();
@@ -93,6 +89,7 @@ describe('GestorRegRecepBolsin (delegaciones OOP)', () => {
     const remito = new Remito();
     remito.id = 1;
     remito.numero = 'REM-001';
+    remito.estado = estadoRemitoInicial;
     remito.detallesRemito = [dr1, dr2];
 
     const bolsin = new Bolsin();
@@ -102,22 +99,30 @@ describe('GestorRegRecepBolsin (delegaciones OOP)', () => {
     bolsin.nroPrecinto = 'PREC-001';
     bolsin.origen = cmOrigen;
     bolsin.destino = cmDestino;
+    bolsin.estadoActual = estadoBolsinInicial;
     bolsin.remitos = [remito];
     bolsin.cEstadosBolsin = [
-      CambioEstadoBolsin.new(estados[0], new Date('2026-06-21T08:30:00'), bolsin, empleado),
+      CambioEstadoBolsin.new(estadoBolsinInicial, new Date('2026-06-21T08:30:00'), bolsin, empleado),
     ];
 
     const repoMock = {
       buscarSesionesPorUsuario: jest.fn().mockResolvedValue([sesion]),
       buscarTodosBolsines: jest.fn().mockResolvedValue([bolsin]),
-      buscarTodosEstados: jest.fn().mockResolvedValue(estados),
       guardarRecepcion: jest.fn().mockResolvedValue(undefined),
     } as unknown as RecepcionBolsinRepository;
 
-    return { gestor: new GestorRegRecepBolsin(repoMock), repoMock, bolsin, remito, doc1, doc2 };
+    return {
+      gestor: new GestorRegRecepBolsin(repoMock),
+      repoMock,
+      bolsin,
+      remito,
+      doc1,
+      doc2,
+      empleado,
+    };
   }
 
-  it('registra recepción cerrando cambios de estado anteriores y aplicando opciones', async () => {
+  it('transiciona Bolsín, Remito y Documentaciones usando subclases concretas de Estado (aceptar y faltante)', async () => {
     const { gestor, repoMock, bolsin, remito, doc1, doc2 } = crearEscenario();
 
     const resultado = await gestor.registrarRecepcionDeBolsin({
@@ -129,18 +134,28 @@ describe('GestorRegRecepBolsin (delegaciones OOP)', () => {
       ],
     });
 
+    // Bolsín
+    expect(resultado.getEstadoActual()).toBeInstanceOf(RecibidoEnCMDestino);
     expect(resultado.getNombreEstadoActual()).toBe('RecibidoEnCMDestino');
     expect(bolsin.cEstadosBolsin).toHaveLength(2);
     expect(bolsin.cEstadosBolsin[0].sosUltimo()).toBe(false);
     expect(bolsin.cEstadosBolsin[1].sosUltimo()).toBe(true);
+    expect(bolsin.cEstadosBolsin[1].getEstado()).toBe(bolsin.getEstadoActual());
 
+    // Remito
+    expect(remito.getEstado()).toBeInstanceOf(RecibidoYAceptado);
     expect(remito.getEstado()?.getNombre()).toBe('RecibidoYAceptado');
 
+    // Documentación 1 (flujo principal: aceptar)
+    expect(doc1.getEstadoActual()).toBeInstanceOf(RecibidaYAceptada);
     expect(doc1.getEstadoActualNombre()).toBe('RecibidaYAceptada');
     expect(doc1.cEstadosDocumento).toHaveLength(2);
     expect(doc1.cEstadosDocumento[0].sosUltimo()).toBe(false);
     expect(doc1.cEstadosDocumento[1].sosUltimo()).toBe(true);
+    expect(doc1.cEstadosDocumento[1].getEstado()).toBe(doc1.getEstadoActual());
 
+    // Documentación 2 (flujo alternativo: faltante)
+    expect(doc2.getEstadoActual()).toBeInstanceOf(NoRecibida);
     expect(doc2.getEstadoActualNombre()).toBe('NoRecibida');
     expect(doc2.cEstadosDocumento[0].sosUltimo()).toBe(false);
     expect(doc2.cEstadosDocumento[1].sosUltimo()).toBe(true);
@@ -148,7 +163,7 @@ describe('GestorRegRecepBolsin (delegaciones OOP)', () => {
     expect(repoMock.guardarRecepcion).toHaveBeenCalledWith(bolsin, [remito], [doc1, doc2]);
   });
 
-  it('soporta flujos alternativos rechazar y redirigir', async () => {
+  it('soporta flujos alternativos rechazar y redirigir con subclases concretas de Estado', async () => {
     const { gestor, doc1, doc2 } = crearEscenario();
 
     await gestor.registrarRecepcionDeBolsin({
@@ -160,7 +175,31 @@ describe('GestorRegRecepBolsin (delegaciones OOP)', () => {
       ],
     });
 
+    expect(doc1.getEstadoActual()).toBeInstanceOf(RecibidaYRechazada);
     expect(doc1.getEstadoActualNombre()).toBe('RecibidaYRechazada');
+
+    expect(doc2.getEstadoActual()).toBeInstanceOf(ParaRedirigir);
     expect(doc2.getEstadoActualNombre()).toBe('ParaRedirigir');
+  });
+
+  it('rechaza transiciones inválidas cuando el contexto ya cambió de estado', async () => {
+    const { gestor, bolsin, doc1, empleado } = crearEscenario();
+
+    await gestor.registrarRecepcionDeBolsin({
+      usuarioId: 1,
+      bolsinId: 100,
+      opciones: [
+        { documentacionId: 10, opcion: 'aceptar' },
+        { documentacionId: 20, opcion: 'aceptar' },
+      ],
+    });
+
+    expect(() => bolsin.registrarRecepcion(empleado, new Date())).toThrow(
+      "Operación 'registrarRecepcion' no permitida desde el estado 'RecibidoEnCMDestino'",
+    );
+
+    expect(() => doc1.aceptarDoc(empleado, new Date())).toThrow(
+      "Operación 'aceptarDoc' no permitida desde el estado 'RecibidaYAceptada'",
+    );
   });
 });
