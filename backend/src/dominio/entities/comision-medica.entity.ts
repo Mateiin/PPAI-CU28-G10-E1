@@ -21,7 +21,7 @@ export class ComisionMedica {
   @Column({ name: 'telefono', type: 'varchar', nullable: true })
   telefono: string;
 
-  @OneToMany(() => Empleado, (e) => e.cmAsignada)
+  @OneToMany('Empleado', 'cmAsignada')
   empleados: Empleado[];
 
   getId(): number {

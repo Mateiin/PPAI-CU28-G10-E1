@@ -27,11 +27,7 @@ export class RecepcionBolsinService {
     bolsinId: number,
     opciones: OpcionRecepcionRequest[],
   ): Observable<ResultadoRecepcion> {
-    const payload: RecepcionarBolsinRequest = {
-      usuarioId: this.usuarioId,
-      bolsinId,
-      opciones,
-    };
+    const payload = new RecepcionarBolsinRequest(this.usuarioId, bolsinId, opciones);
     return this.http.post<ResultadoRecepcion>(`${this.base}/recepcionar`, payload);
   }
 }

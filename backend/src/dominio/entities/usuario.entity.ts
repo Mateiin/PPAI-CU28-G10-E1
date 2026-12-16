@@ -13,11 +13,11 @@ export class Usuario {
   @Column({ name: 'password' })
   hashPassword: string;
 
-  @OneToOne(() => Empleado, (e) => e.usuario, { eager: true })
+  @OneToOne('Empleado', 'usuario', { eager: true })
   @JoinColumn({ name: 'empleado_id' })
   empleado: Empleado;
 
-  @OneToMany(() => Sesion, (s) => s.usuario)
+  @OneToMany('Sesion', 'usuario')
   sesiones: Sesion[];
 
   getId(): number {

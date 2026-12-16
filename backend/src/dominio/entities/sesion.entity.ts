@@ -12,7 +12,7 @@ export class Sesion {
   @Column({ name: 'fecha_fin', type: 'timestamp', nullable: true })
   fechaHoraFin: Date | null;
 
-  @ManyToOne(() => Usuario, (u) => u.sesiones, { eager: true })
+  @ManyToOne('Usuario', 'sesiones', { eager: true })
   @JoinColumn({ name: 'usuario_id' })
   usuario: Usuario;
 

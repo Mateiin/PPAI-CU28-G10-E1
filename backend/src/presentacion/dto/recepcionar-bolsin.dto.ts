@@ -9,6 +9,16 @@ export class OpcionRecepcionDto {
   opcion: 'aceptar' | 'rechazar' | 'faltante' | 'redirigir';
 }
 
+/**
+ * Indica a class-transformer qué clase instanciar para cada elemento de `opciones`.
+ * Se pasa como referencia a un método estático (no como función anónima).
+ */
+export class TipoOpcionRecepcion {
+  static obtener(): typeof OpcionRecepcionDto {
+    return OpcionRecepcionDto;
+  }
+}
+
 export class RecepcionarBolsinDto {
   @IsInt()
   usuarioId: number;
@@ -18,6 +28,6 @@ export class RecepcionarBolsinDto {
 
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => OpcionRecepcionDto)
+  @Type(TipoOpcionRecepcion.obtener)
   opciones: OpcionRecepcionDto[];
 }

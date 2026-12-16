@@ -16,11 +16,11 @@ export class Empleado {
   @Column({ name: 'email', type: 'varchar', nullable: true })
   email: string | null;
 
-  @ManyToOne(() => ComisionMedica, (cm) => cm.empleados, { nullable: true, eager: true })
+  @ManyToOne('ComisionMedica', 'empleados', { nullable: true, eager: true })
   @JoinColumn({ name: 'cm_asignada_id' })
   cmAsignada: ComisionMedica | null;
 
-  @OneToOne(() => Usuario, (u) => u.empleado)
+  @OneToOne('Usuario', 'empleado')
   usuario: Usuario;
 
   getId(): number {

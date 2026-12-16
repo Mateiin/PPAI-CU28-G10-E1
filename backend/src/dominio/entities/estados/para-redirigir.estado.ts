@@ -27,9 +27,11 @@ export class ParaRedirigir extends Estado {
     cambiosEstado: CambioEstadoDocumentacion[],
     documentacion: Documentacion,
   ): CambioEstadoDocumentacion {
-    const actual = cambiosEstado.find((ce) => ce.sosUltimo());
-    if (actual) {
-      actual.setFechaYHoraFin(fechaHoraActual);
+    for (const cambioEstado of cambiosEstado) {
+      if (cambioEstado.sosUltimo()) {
+        cambioEstado.setFechaYHoraFin(fechaHoraActual);
+        break;
+      }
     }
     return CambioEstadoDocumentacion.new(this, fechaHoraActual, documentacion, empleadoLogueado);
   }

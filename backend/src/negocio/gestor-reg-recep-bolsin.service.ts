@@ -1,25 +1,34 @@
 import { Injectable, NotFoundException, Scope } from '@nestjs/common';
 
 import { Bolsin } from '../dominio/entities/bolsin.entity';
+import { Sesion } from '../dominio/entities/sesion.entity';
 import { Empleado } from '../dominio/entities/empleado.entity';
 import { ComisionMedica } from '../dominio/entities/comision-medica.entity';
 import { InformacionRemito } from '../dominio/entities/remito.entity';
+import { OpcionDeRecepcion } from '../dominio/opciones-recepcion/opcion-de-recepcion';
+import { CatalogoOpcionesDeRecepcion } from '../dominio/opciones-recepcion/catalogo-opciones-de-recepcion';
 import { RecepcionBolsinRepository } from '../persistencia/repositories/recepcion-bolsin.repository';
 
-export interface OpcionRecepcionComando {
-  documentacionId: number;
-  opcion: 'aceptar' | 'rechazar' | 'faltante' | 'redirigir';
+export class OpcionRecepcionComando {
+  constructor(
+    readonly documentacionId: number,
+    readonly opcion: string,
+  ) {}
 }
 
-export interface SolicitudRecepcionBolsin {
-  usuarioId: number;
-  bolsinId: number;
-  opciones: OpcionRecepcionComando[];
+export class SolicitudRecepcionBolsin {
+  constructor(
+    readonly usuarioId: number,
+    readonly bolsinId: number,
+    readonly opciones: OpcionRecepcionComando[],
+  ) {}
 }
 
-export interface BolsinesARecepcionarResultado {
-  cmUsuario: ComisionMedica | null;
-  bolsines: Bolsin[];
+export class BolsinesARecepcionarResultado {
+  constructor(
+    readonly cmUsuario: ComisionMedica | null,
+    readonly bolsines: Bolsin[],
+  ) {}
 }
 
 @Injectable({ scope: Scope.REQUEST })
@@ -30,7 +39,7 @@ export class GestorRegRecepBolsin {
   private bolsinSeleccionado: Bolsin | null = null;
   private fechaHoraActual: Date | null = null;
   private confirmacionDeSeleccion: boolean | null = null;
-  private opcionesSeleccionadas: Map<number, string> = new Map();
+  private opcionesSeleccionadas: Map<number, OpcionDeRecepcion> = new Map();
 
   constructor(private readonly repositorio: RecepcionBolsinRepository) {}
 
@@ -38,7 +47,13 @@ export class GestorRegRecepBolsin {
 
   async buscarEmpleadoLogueado(usuarioId: number): Promise<Empleado> {
     const sesiones = await this.repositorio.buscarSesionesPorUsuario(usuarioId);
-    const sesion = sesiones.find((s) => s.esActiva());
+    let sesion: Sesion | null = null;
+    for (const candidata of sesiones) {
+      if (candidata.esActiva()) {
+        sesion = candidata;
+        break;
+      }
+    }
     if (!sesion) throw new NotFoundException('No hay sesión activa');
     const usuario = sesion.buscarUsuarioLogueado();
     if (!usuario) throw new NotFoundException('No hay usuario en la sesión');
@@ -61,9 +76,13 @@ export class GestorRegRecepBolsin {
       return this.listaBolsinesEnviados;
     }
     const todos = await this.repositorio.buscarTodosBolsines();
-    this.listaBolsinesEnviados = todos.filter(
-      (b) => b.sosEnviado() && b.esTuCMDestino(this.cmDestinoEmpleado!),
-    );
+    const enviados: Bolsin[] = [];
+    for (const bolsin of todos) {
+      if (bolsin.sosEnviado() && bolsin.esTuCMDestino(this.cmDestinoEmpleado)) {
+        enviados.push(bolsin);
+      }
+    }
+    this.listaBolsinesEnviados = enviados;
     return this.listaBolsinesEnviados;
   }
 
@@ -76,7 +95,13 @@ export class GestorRegRecepBolsin {
   // ── Paso 23 ────────────────────────────────────────────────────────────
 
   tomarBolsinSeleccionado(bolsinId: number): void {
-    const encontrado = this.listaBolsinesEnviados.find((b) => b.sosBolsin(bolsinId));
+    let encontrado: Bolsin | null = null;
+    for (const bolsin of this.listaBolsinesEnviados) {
+      if (bolsin.sosBolsin(bolsinId)) {
+        encontrado = bolsin;
+        break;
+      }
+    }
     if (!encontrado) throw new NotFoundException(`Bolsín ${bolsinId} no está en la lista`);
     this.bolsinSeleccionado = encontrado;
   }
@@ -90,10 +115,21 @@ export class GestorRegRecepBolsin {
 
   // ── Paso 34 ────────────────────────────────────────────────────────────
 
-  tomarOpcionDeRecepcionSeleccionada(opciones: OpcionRecepcionComando[]): Map<number, string> {
-    this.opcionesSeleccionadas = new Map(
-      opciones.map((item) => [item.documentacionId, item.opcion]),
-    );
+  tomarOpcionDeRecepcionSeleccionada(
+    opciones: OpcionRecepcionComando[],
+  ): Map<number, OpcionDeRecepcion> {
+    const catalogo = CatalogoOpcionesDeRecepcion.obtener();
+    const seleccionadas = new Map<number, OpcionDeRecepcion>();
+    for (const item of opciones) {
+      const opcion = catalogo.buscar(item.opcion);
+      if (opcion === null) {
+        // 'aceptar' (flujo principal) o valor desconocido: sin opción alternativa
+        seleccionadas.delete(item.documentacionId);
+      } else {
+        seleccionadas.set(item.documentacionId, opcion);
+      }
+    }
+    this.opcionesSeleccionadas = seleccionadas;
     return this.opcionesSeleccionadas;
   }
 
@@ -157,9 +193,6 @@ export class GestorRegRecepBolsin {
     await this.buscarEmpleadoLogueado(usuarioId);
     this.buscarCMDelUsuario();
     await this.obtenerBolsinesEnEstadoEnviado();
-    return {
-      cmUsuario: this.cmDestinoEmpleado,
-      bolsines: this.listarBolsines(),
-    };
+    return new BolsinesARecepcionarResultado(this.cmDestinoEmpleado, this.listarBolsines());
   }
 }

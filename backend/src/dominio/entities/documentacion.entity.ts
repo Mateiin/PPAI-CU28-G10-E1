@@ -12,12 +12,14 @@ import { Estado } from './estado.entity';
 import { DetalleRemito } from './detalle-remito.entity';
 import { Empleado } from './empleado.entity';
 
-export interface InformacionDocumentacion {
-  id: number;
-  numero: string;
-  asunto: string | null;
-  tipoDocumento: string | null;
-  estadoActual: string | null;
+export class InformacionDocumentacion {
+  constructor(
+    readonly id: number,
+    readonly numero: string,
+    readonly asunto: string | null,
+    readonly tipoDocumento: string | null,
+    readonly estadoActual: string | null,
+  ) {}
 }
 
 @Entity('documentacion')
@@ -37,18 +39,18 @@ export class Documentacion {
   @Column({ name: 'archivo', type: 'varchar', nullable: true })
   archivo: string | null;
 
-  @ManyToOne(() => TipoDocumento, (t) => t.documentaciones, { eager: true })
+  @ManyToOne('TipoDocumento', 'documentaciones', { eager: true })
   @JoinColumn({ name: 'tipo_documento_id' })
   tipoDocumento: TipoDocumento;
 
-  @ManyToOne(() => Estado, { nullable: true, eager: true })
+  @ManyToOne('Estado', { nullable: true, eager: true, cascade: ['insert'] })
   @JoinColumn({ name: 'estado_actual_id' })
   estadoActual: Estado | null;
 
-  @OneToMany(() => DetalleRemito, (dr) => dr.documentacion)
+  @OneToMany('DetalleRemito', 'documentacion')
   detallesRemito: DetalleRemito[];
 
-  @OneToMany(() => CambioEstadoDocumentacion, (c) => c.documentacion, {
+  @OneToMany('CambioEstadoDocumentacion', 'documentacion', {
     cascade: true,
     eager: true,
   })
@@ -75,11 +77,17 @@ export class Documentacion {
 
   getCambioEstadoActual(): CambioEstadoDocumentacion | null {
     if (!this.cEstadosDocumento?.length) return null;
-    const activo = this.cEstadosDocumento.find((ce) => ce.sosUltimo());
-    if (activo) return activo;
-    return this.cEstadosDocumento.reduce((prev, curr) =>
-      curr.getFechaHoraInicio() > prev.getFechaHoraInicio() ? curr : prev,
-    );
+    for (const cambioEstado of this.cEstadosDocumento) {
+      if (cambioEstado.sosUltimo()) return cambioEstado;
+    }
+    let masReciente = this.cEstadosDocumento[0];
+    for (let i = 1; i < this.cEstadosDocumento.length; i++) {
+      const candidato = this.cEstadosDocumento[i];
+      if (candidato.getFechaHoraInicio() > masReciente.getFechaHoraInicio()) {
+        masReciente = candidato;
+      }
+    }
+    return masReciente;
   }
 
   getEstadoActual(): Estado | null {
@@ -91,13 +99,13 @@ export class Documentacion {
   }
 
   obtenerInformacion(): InformacionDocumentacion {
-    return {
-      id: this.getId(),
-      numero: this.getNumero(),
-      asunto: this.getAsunto(),
-      tipoDocumento: this.getNombreTipoDocumento(),
-      estadoActual: this.getEstadoActualNombre(),
-    };
+    return new InformacionDocumentacion(
+      this.getId(),
+      this.getNumero(),
+      this.getAsunto(),
+      this.getNombreTipoDocumento(),
+      this.getEstadoActualNombre(),
+    );
   }
 
   // ── Patrón State (Contexto Documentación) ──────────────────────────────

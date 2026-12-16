@@ -1,5 +1,8 @@
 import { Body, Controller, Get, Post, Query, ParseIntPipe } from '@nestjs/common';
-import { GestorRegRecepBolsin } from '../../negocio/gestor-reg-recep-bolsin.service';
+import {
+  GestorRegRecepBolsin,
+  SolicitudRecepcionBolsin,
+} from '../../negocio/gestor-reg-recep-bolsin.service';
 import { RecepcionarBolsinDto } from '../dto/recepcionar-bolsin.dto';
 import {
   BolsinesListaResponseDto,
@@ -27,11 +30,9 @@ export class RecepcionBolsinController {
 
   @Post('recepcionar')
   async recepcionar(@Body() dto: RecepcionarBolsinDto): Promise<ResultadoRecepcionDto> {
-    const bolsinRecepcionado = await this.gestor.registrarRecepcionDeBolsin({
-      usuarioId: dto.usuarioId,
-      bolsinId: dto.bolsinId,
-      opciones: dto.opciones,
-    });
+    const bolsinRecepcionado = await this.gestor.registrarRecepcionDeBolsin(
+      new SolicitudRecepcionBolsin(dto.usuarioId, dto.bolsinId, dto.opciones),
+    );
     return this.mapper.toResultadoRecepcionDto(bolsinRecepcionado);
   }
 }

@@ -12,6 +12,7 @@ import { CambioEstadoBolsin } from './cambio-estado-bolsin.entity';
 import { Estado } from './estado.entity';
 import { Empleado } from './empleado.entity';
 import { Documentacion } from './documentacion.entity';
+import type { OpcionDeRecepcion } from '../opciones-recepcion/opcion-de-recepcion';
 
 @Entity('bolsin')
 export class Bolsin {
@@ -30,22 +31,22 @@ export class Bolsin {
   @Column({ name: 'nro_precinto', type: 'varchar', nullable: true })
   nroPrecinto: string | null;
 
-  @ManyToOne(() => ComisionMedica, { nullable: true, eager: true })
+  @ManyToOne('ComisionMedica', { nullable: true, eager: true })
   @JoinColumn({ name: 'destino_id' })
   destino: ComisionMedica | null;
 
-  @ManyToOne(() => ComisionMedica, { nullable: true, eager: true })
+  @ManyToOne('ComisionMedica', { nullable: true, eager: true })
   @JoinColumn({ name: 'origen_id' })
   origen: ComisionMedica | null;
 
-  @ManyToOne(() => Estado, { nullable: true, eager: true })
+  @ManyToOne('Estado', { nullable: true, eager: true, cascade: ['insert'] })
   @JoinColumn({ name: 'estado_actual_id' })
   estadoActual: Estado | null;
 
-  @OneToMany(() => Remito, (r) => r.bolsin, { eager: true })
+  @OneToMany('Remito', 'bolsin', { eager: true })
   remitos: Remito[];
 
-  @OneToMany(() => CambioEstadoBolsin, (c) => c.bolsin, { cascade: true, eager: true })
+  @OneToMany('CambioEstadoBolsin', 'bolsin', { cascade: true, eager: true })
   cEstadosBolsin: CambioEstadoBolsin[];
 
   // ── Getters y consultas de dominio ─────────────────────────────────────
@@ -94,11 +95,17 @@ export class Bolsin {
 
   getCambioEstadoActual(): CambioEstadoBolsin | null {
     if (!this.cEstadosBolsin?.length) return null;
-    const activo = this.cEstadosBolsin.find((ce) => ce.sosUltimo());
-    if (activo) return activo;
-    return this.cEstadosBolsin.reduce((prev, curr) =>
-      curr.getFechaHoraInicio() > prev.getFechaHoraInicio() ? curr : prev,
-    );
+    for (const cambioEstado of this.cEstadosBolsin) {
+      if (cambioEstado.sosUltimo()) return cambioEstado;
+    }
+    let masReciente = this.cEstadosBolsin[0];
+    for (let i = 1; i < this.cEstadosBolsin.length; i++) {
+      const candidato = this.cEstadosBolsin[i];
+      if (candidato.getFechaHoraInicio() > masReciente.getFechaHoraInicio()) {
+        masReciente = candidato;
+      }
+    }
+    return masReciente;
   }
 
   getEstadoActual(): Estado | null {
@@ -121,11 +128,19 @@ export class Bolsin {
 
   // 24.obtenerInformacionRemito()
   obtenerInformacionRemito(): InformacionRemito[] {
-    return this.getRemitos().map((r) => r.obtenerInformacion());
+    const informacion: InformacionRemito[] = [];
+    for (const remito of this.getRemitos()) {
+      informacion.push(remito.obtenerInformacion());
+    }
+    return informacion;
   }
 
   obtenerDocumentaciones(): Documentacion[] {
-    return this.getRemitos().flatMap((r) => r.obtenerDocumentaciones());
+    const documentaciones: Documentacion[] = [];
+    for (const remito of this.getRemitos()) {
+      documentaciones.push(...remito.obtenerDocumentaciones());
+    }
+    return documentaciones;
   }
 
   // ── Patrón State (Contexto Bolsín) ─────────────────────────────────────
@@ -157,10 +172,14 @@ export class Bolsin {
   recibirRemitos(
     empleadoLogueado: Empleado,
     fechaHoraActual: Date,
-    opcionesPorDoc: Map<number, string>,
+    opcionesPorDoc: Map<number, OpcionDeRecepcion>,
   ): Documentacion[] {
-    return this.getRemitos().flatMap((remito) =>
-      remito.recibirRemito(empleadoLogueado, fechaHoraActual, opcionesPorDoc),
-    );
+    const documentaciones: Documentacion[] = [];
+    for (const remito of this.getRemitos()) {
+      documentaciones.push(
+        ...remito.recibirRemito(empleadoLogueado, fechaHoraActual, opcionesPorDoc),
+      );
+    }
+    return documentaciones;
   }
 }

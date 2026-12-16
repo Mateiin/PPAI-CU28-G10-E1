@@ -1,38 +1,52 @@
-export interface DocumentacionResponseDto {
-  id: number;
-  numero: string;
-  asunto: string | null;
-  tipoDocumento: string | null;
-  estadoActual: string | null;
+export class DocumentacionResponseDto {
+  constructor(
+    readonly id: number,
+    readonly numero: string,
+    readonly asunto: string | null,
+    readonly tipoDocumento: string | null,
+    readonly estadoActual: string | null,
+  ) {}
 }
 
-export interface RemitoResponseDto {
-  numero: string;
-  documentaciones: DocumentacionResponseDto[];
+export class RemitoResponseDto {
+  constructor(
+    readonly numero: string,
+    readonly documentaciones: DocumentacionResponseDto[],
+  ) {}
 }
 
-export interface BolsinResponseDto {
-  id: number;
-  nroBolsin: string;
-  fecha: string | null;
-  nroPrecinto: string | null;
-  cmOrigen: string | null;
-  cmDestino: string | null;
-  remitos: RemitoResponseDto[];
+export class BolsinResponseDto {
+  constructor(
+    readonly id: number,
+    readonly nroBolsin: string,
+    readonly fecha: string | null,
+    readonly nroPrecinto: string | null,
+    readonly cmOrigen: string | null,
+    readonly cmDestino: string | null,
+    readonly remitos: RemitoResponseDto[],
+  ) {}
 }
 
-export interface BolsinesListaResponseDto {
-  cmUsuario: string | null;
-  bolsines: BolsinResponseDto[];
+export class BolsinesListaResponseDto {
+  constructor(
+    readonly cmUsuario: string | null,
+    readonly bolsines: BolsinResponseDto[],
+  ) {}
 }
 
-export interface ResultadoRecepcionDto {
-  bolsinId: number;
-  nroBolsin: string;
-  estadoFinal: string | null;
-  documentacionesProcesadas: {
-    id: number;
-    numero: string;
-    estadoFinal: string | null;
-  }[];
+export class DocumentacionProcesadaDto {
+  constructor(
+    readonly id: number,
+    readonly numero: string,
+    readonly estadoFinal: string | null,
+  ) {}
+}
+
+export class ResultadoRecepcionDto {
+  constructor(
+    readonly bolsinId: number,
+    readonly nroBolsin: string,
+    readonly estadoFinal: string | null,
+    readonly documentacionesProcesadas: DocumentacionProcesadaDto[],
+  ) {}
 }

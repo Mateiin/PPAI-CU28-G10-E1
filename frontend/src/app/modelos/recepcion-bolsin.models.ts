@@ -28,15 +28,37 @@ export interface BolsinesListaResponse {
 
 export type OpcionRecepcion = 'aceptar' | 'rechazar' | 'faltante' | 'redirigir';
 
-export interface OpcionRecepcionRequest {
-  documentacionId: number;
-  opcion: OpcionRecepcion;
+export class OpcionRecepcionRequest {
+  constructor(
+    readonly documentacionId: number,
+    readonly opcion: OpcionRecepcion,
+  ) {}
 }
 
-export interface RecepcionarBolsinRequest {
-  usuarioId: number;
-  bolsinId: number;
-  opciones: OpcionRecepcionRequest[];
+export class RecepcionarBolsinRequest {
+  constructor(
+    readonly usuarioId: number,
+    readonly bolsinId: number,
+    readonly opciones: OpcionRecepcionRequest[],
+  ) {}
+}
+
+/** Opción del menú de recepción que se le muestra al Encargado de Bolsines. */
+export class OpcionMenuRecepcion {
+  constructor(
+    readonly valor: number,
+    readonly etiqueta: string,
+    /** Opción que se envía para las documentaciones marcadas como afectadas. */
+    readonly opcionParaAfectadas: OpcionRecepcion,
+  ) {}
+}
+
+/** Remito tal como lo muestra la pantalla: número y sus documentaciones. */
+export class RemitoVista {
+  constructor(
+    readonly numero: string,
+    readonly documentaciones: DocumentacionDto[],
+  ) {}
 }
 
 export interface ResultadoRecepcion {

@@ -53,9 +53,11 @@ export class EnBolsinEnviado extends Estado {
   ): void {
     const nuevoEstado = this.crearEstadoBolsin();
 
-    const actual = cambioEstadoActual.find((ce) => ce.sosUltimo());
-    if (actual) {
-      actual.setFechaHoraFin(fechaHoraActual);
+    for (const cambioEstado of cambioEstadoActual) {
+      if (cambioEstado.sosUltimo()) {
+        cambioEstado.setFechaHoraFin(fechaHoraActual);
+        break;
+      }
     }
 
     const nuevoCambioEstado = this.crearCEBolsin(

@@ -1,15 +1,65 @@
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Observer } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RecepcionBolsinService } from '../../servicios/recepcion-bolsin.service';
 import {
   BolsinDto,
+  BolsinesListaResponse,
   DocumentacionDto,
+  OpcionMenuRecepcion,
   OpcionRecepcion,
   OpcionRecepcionRequest,
+  RemitoVista,
+  ResultadoRecepcion,
 } from '../../modelos/recepcion-bolsin.models';
 
 type Fase = 'lista' | 'opcion' | 'marcar';
+
+/** Observador de la carga del listado de bolsines (reemplaza los callbacks de subscribe). */
+class ObservadorCargaBolsines implements Observer<BolsinesListaResponse> {
+  constructor(
+    private readonly pantalla: PantallaRegRecepcionComponent,
+    private readonly cdr: ChangeDetectorRef,
+  ) {}
+
+  next(data: BolsinesListaResponse): void {
+    this.pantalla.mostrarCMDelUsuario(data.cmUsuario);
+    this.pantalla.bolsines = data.bolsines;
+    this.pantalla.cargando = false;
+    this.cdr.detectChanges();
+  }
+
+  error(): void {
+    this.pantalla.error =
+      'No se pudieron cargar los bolsines. Verificar que el backend esté activo.';
+    this.pantalla.cargando = false;
+    this.cdr.detectChanges();
+  }
+
+  complete(): void {}
+}
+
+/** Observador del registro de la recepción (reemplaza los callbacks de subscribe). */
+class ObservadorRecepcion implements Observer<ResultadoRecepcion> {
+  constructor(
+    private readonly pantalla: PantallaRegRecepcionComponent,
+    private readonly cdr: ChangeDetectorRef,
+  ) {}
+
+  next(res: ResultadoRecepcion): void {
+    this.pantalla.procesando = false;
+    this.pantalla.notificarOperacionExitosa(res.nroBolsin);
+  }
+
+  error(): void {
+    this.pantalla.procesando = false;
+    this.pantalla.error = 'Error al procesar la recepción.';
+    this.cdr.detectChanges();
+  }
+
+  complete(): void {}
+}
 
 @Component({
   selector: 'app-pantalla-reg-recepcion',
@@ -39,11 +89,15 @@ export class PantallaRegRecepcionComponent implements OnInit {
   error: string | null = null;
   resultado: string | null = null;
 
-  readonly opcionesRecepcion = [
-    { valor: 1, etiqueta: 'El contenido del bolsín es igual al registrado' },
-    { valor: 2, etiqueta: 'No se recibe toda la documentación asociada a los remitos' },
-    { valor: 3, etiqueta: 'Existe documentación que no corresponde al destino' },
-    { valor: 4, etiqueta: 'La documentación se debe redirigir a otra área' },
+  readonly opcionesRecepcion: OpcionMenuRecepcion[] = [
+    new OpcionMenuRecepcion(1, 'El contenido del bolsín es igual al registrado', 'aceptar'),
+    new OpcionMenuRecepcion(
+      2,
+      'No se recibe toda la documentación asociada a los remitos',
+      'faltante',
+    ),
+    new OpcionMenuRecepcion(3, 'Existe documentación que no corresponde al destino', 'rechazar'),
+    new OpcionMenuRecepcion(4, 'La documentación se debe redirigir a otra área', 'redirigir'),
   ];
 
   constructor(
@@ -65,19 +119,9 @@ export class PantallaRegRecepcionComponent implements OnInit {
   abrirVentana(): void {
     this.cargando = true;
     this.error = null;
-    this.service.getBolsinesARecepcionar().subscribe({
-      next: (data) => {
-        this.mostrarCMDelUsuario(data.cmUsuario);
-        this.bolsines = data.bolsines;
-        this.cargando = false;
-        this.cdr.detectChanges();
-      },
-      error: () => {
-        this.error = 'No se pudieron cargar los bolsines. Verificar que el backend esté activo.';
-        this.cargando = false;
-        this.cdr.detectChanges();
-      },
-    });
+    this.service
+      .getBolsinesARecepcionar()
+      .subscribe(new ObservadorCargaBolsines(this, this.cdr));
   }
 
   // 10.mostrarCMDelUsuario()
@@ -88,15 +132,19 @@ export class PantallaRegRecepcionComponent implements OnInit {
   // ── Filtro para A1/A2 ──────────────────────────────────────────────────
   // 20.mostrarListadoBolsines()
   mostrarListadoBolsines(): BolsinDto[] {
-    return this.bolsines.filter((b) => {
+    const filtrados: BolsinDto[] = [];
+    for (const b of this.bolsines) {
       const matchPrecinto =
         !this.filtroPrecinto ||
         b.nroPrecinto?.toLowerCase().includes(this.filtroPrecinto.toLowerCase());
       const matchCM =
         !this.filtroCMOrigen ||
         b.cmOrigen?.toLowerCase().includes(this.filtroCMOrigen.toLowerCase());
-      return matchPrecinto && matchCM;
-    });
+      if (matchPrecinto && matchCM) {
+        filtrados.push(b);
+      }
+    }
+    return filtrados;
   }
 
   // ── Paso 5: seleccionarBolsin ──────────────────────────────────────────
@@ -134,21 +182,28 @@ export class PantallaRegRecepcionComponent implements OnInit {
   }
 
   todasLasDocumentaciones(): DocumentacionDto[] {
-    return this.bolsinSeleccionado?.remitos.flatMap((r) => r.documentaciones) ?? [];
+    const documentaciones: DocumentacionDto[] = [];
+    if (this.bolsinSeleccionado) {
+      for (const remito of this.bolsinSeleccionado.remitos) {
+        documentaciones.push(...remito.documentaciones);
+      }
+    }
+    return documentaciones;
   }
 
   // 30.mostrarRemitosYDocumentacion()
-  mostrarRemitosYDocumentacion(): { numero: string; documentaciones: DocumentacionDto[] }[] {
-    return (
-      this.bolsinSeleccionado?.remitos.map((r) => ({
-        numero: r.numero,
-        documentaciones: r.documentaciones,
-      })) ?? []
-    );
+  mostrarRemitosYDocumentacion(): RemitoVista[] {
+    const remitos: RemitoVista[] = [];
+    if (this.bolsinSeleccionado) {
+      for (const r of this.bolsinSeleccionado.remitos) {
+        remitos.push(new RemitoVista(r.numero, r.documentaciones));
+      }
+    }
+    return remitos;
   }
 
   // 31.mostrarOpcionesDeRecepcion()
-  mostrarOpcionesDeRecepcion(): { valor: number; etiqueta: string }[] {
+  mostrarOpcionesDeRecepcion(): OpcionMenuRecepcion[] {
     return this.opcionesRecepcion;
   }
 
@@ -175,17 +230,9 @@ export class PantallaRegRecepcionComponent implements OnInit {
     this.procesando = true;
     this.error = null;
 
-    this.service.recepcionar(this.bolsinSeleccionado.id, this.buildOpciones()).subscribe({
-      next: (res) => {
-        this.procesando = false;
-        this.notificarOperacionExitosa(res.nroBolsin);
-      },
-      error: () => {
-        this.procesando = false;
-        this.error = 'Error al procesar la recepción.';
-        this.cdr.detectChanges();
-      },
-    });
+    this.service
+      .recepcionar(this.bolsinSeleccionado.id, this.buildOpciones())
+      .subscribe(new ObservadorRecepcion(this, this.cdr));
   }
 
   // 62.notificarOperacionExitosa()
@@ -223,23 +270,20 @@ export class PantallaRegRecepcionComponent implements OnInit {
   // ── Helpers ────────────────────────────────────────────────────────────
 
   private buildOpciones(): OpcionRecepcionRequest[] {
-    return this.todasLasDocumentaciones().map((doc) => ({
-      documentacionId: doc.id,
-      opcion: this.resolverOpcionDoc(doc.id),
-    }));
+    const opciones: OpcionRecepcionRequest[] = [];
+    for (const doc of this.todasLasDocumentaciones()) {
+      opciones.push(new OpcionRecepcionRequest(doc.id, this.resolverOpcionDoc(doc.id)));
+    }
+    return opciones;
   }
 
   private resolverOpcionDoc(docId: number): OpcionRecepcion {
     if (!this.docsAfectadas.has(docId)) return 'aceptar';
-    switch (this.opcionGlobal) {
-      case 2:
-        return 'faltante';
-      case 3:
-        return 'rechazar';
-      case 4:
-        return 'redirigir';
-      default:
-        return 'aceptar';
+    for (const opcionMenu of this.opcionesRecepcion) {
+      if (opcionMenu.valor === this.opcionGlobal) {
+        return opcionMenu.opcionParaAfectadas;
+      }
     }
+    return 'aceptar';
   }
 }

@@ -14,15 +14,15 @@ export class CambioEstadoBolsin {
   @Column({ name: 'fecha_hora_fin', type: 'timestamp', nullable: true })
   fechaHoraFin: Date | null;
 
-  @ManyToOne(() => Estado, { eager: true })
+  @ManyToOne('Estado', { eager: true, cascade: ['insert'] })
   @JoinColumn({ name: 'estado_id' })
   estado: Estado;
 
-  @ManyToOne(() => Empleado, { nullable: true, eager: true })
+  @ManyToOne('Empleado', { nullable: true, eager: true })
   @JoinColumn({ name: 'responsable_ce_id' })
   responsableCE: Empleado | null;
 
-  @ManyToOne(() => Bolsin, (b) => b.cEstadosBolsin)
+  @ManyToOne('Bolsin', 'cEstadosBolsin')
   @JoinColumn({ name: 'bolsin_id' })
   bolsin: Bolsin;
 

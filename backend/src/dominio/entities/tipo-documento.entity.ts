@@ -12,7 +12,7 @@ export class TipoDocumento {
   @Column({ name: 'descripcion', type: 'varchar', nullable: true })
   descripcion: string;
 
-  @OneToMany(() => Documentacion, (doc) => doc.tipoDocumento)
+  @OneToMany('Documentacion', 'tipoDocumento')
   documentaciones: Documentacion[];
 
   getId(): number {

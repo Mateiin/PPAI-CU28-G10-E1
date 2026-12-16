@@ -2,6 +2,7 @@ import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 't
 import { Remito } from './remito.entity';
 import { Documentacion, InformacionDocumentacion } from './documentacion.entity';
 import { Empleado } from './empleado.entity';
+import type { OpcionDeRecepcion } from '../opciones-recepcion/opcion-de-recepcion';
 
 @Entity('detalle_remito')
 export class DetalleRemito {
@@ -11,11 +12,11 @@ export class DetalleRemito {
   @Column({ name: 'nombre', type: 'varchar' })
   nombre: string;
 
-  @ManyToOne(() => Remito, (r) => r.detallesRemito)
+  @ManyToOne('Remito', 'detallesRemito')
   @JoinColumn({ name: 'remito_id' })
   remito: Remito;
 
-  @ManyToOne(() => Documentacion, (d) => d.detallesRemito, { eager: true })
+  @ManyToOne('Documentacion', 'detallesRemito', { eager: true })
   @JoinColumn({ name: 'documentacion_id' })
   documentacion: Documentacion;
 
@@ -39,22 +40,14 @@ export class DetalleRemito {
   actualizarEstadoDoc(
     empleadoLogueado: Empleado,
     fechaHoraActual: Date,
-    opcionesPorDoc: Map<number, string>,
+    opcionesPorDoc: Map<number, OpcionDeRecepcion>,
   ): Documentacion {
     const opcion = opcionesPorDoc.get(this.documentacion.getId());
-    switch (opcion) {
-      case 'faltante':
-        this.documentacion.registrarFaltante(empleadoLogueado, fechaHoraActual);
-        break;
-      case 'rechazar':
-        this.documentacion.rechazarDoc(empleadoLogueado, fechaHoraActual);
-        break;
-      case 'redirigir':
-        this.documentacion.redirigirDocumentacion(empleadoLogueado, fechaHoraActual);
-        break;
-      default:
-        this.documentacion.aceptarDoc(empleadoLogueado, fechaHoraActual);
-        break;
+    if (opcion === undefined) {
+      // Flujo principal: sin opción alternativa elegida, la documentación se acepta.
+      this.documentacion.aceptarDoc(empleadoLogueado, fechaHoraActual);
+    } else {
+      opcion.aplicarA(this.documentacion, empleadoLogueado, fechaHoraActual);
     }
     return this.documentacion;
   }
