@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, Scope } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  Scope,
+} from '@nestjs/common';
 
 import { Bolsin } from '../dominio/entities/bolsin.entity';
 import { Sesion } from '../dominio/entities/sesion.entity';
@@ -138,7 +143,7 @@ export class GestorRegRecepBolsin {
   tomarConfDeSelec(opciones: OpcionRecepcionComando[]): boolean {
     this.confirmacionDeSeleccion = opciones.length > 0;
     if (!this.confirmacionDeSeleccion) {
-      throw new NotFoundException('No se confirmó la recepción del bolsín');
+      throw new BadRequestException('No se confirmó la recepción del bolsín');
     }
     return this.confirmacionDeSeleccion;
   }

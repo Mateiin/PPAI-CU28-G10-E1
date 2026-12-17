@@ -13,6 +13,9 @@ import { NoRecibida } from './no-recibida.estado';
 import { RecibidaYRechazada } from './recibida-y-rechazada.estado';
 import { ParaRedirigir } from './para-redirigir.estado';
 
+/** Estados a los que puede pasar una documentación al recibirse el bolsín. */
+type EstadoDocumentacionRecibida = RecibidaYAceptada | NoRecibida | RecibidaYRechazada | ParaRedirigir;
+
 @ChildEntity('EnBolsinEnviado')
 export class EnBolsinEnviado extends Estado {
   constructor(ambito: AmbitoEstado = AmbitoEstado.BOLSIN) {
@@ -53,12 +56,7 @@ export class EnBolsinEnviado extends Estado {
   ): void {
     const nuevoEstado = this.crearEstadoBolsin();
 
-    for (const cambioEstado of cambioEstadoActual) {
-      if (cambioEstado.sosUltimo()) {
-        cambioEstado.setFechaHoraFin(fechaHoraActual);
-        break;
-      }
-    }
+    this.cerrarCambioEstadoActual(cambioEstadoActual, fechaHoraActual);
 
     const nuevoCambioEstado = this.crearCEBolsin(
       empleadoLogueado,
@@ -84,6 +82,28 @@ export class EnBolsinEnviado extends Estado {
 
   // ── Contexto Documentación (Flujo principal + 3 alternativos) ──────────
 
+  /**
+   * Pasos comunes a las 4 transiciones de la documentación: el nuevo estado crea su
+   * CambioEstadoDocumentacion (cerrando el actual) y la documentación queda con
+   * el nuevo estado y el nuevo cambio de estado.
+   */
+  private transicionarDocumentacion(
+    nuevoEstado: EstadoDocumentacionRecibida,
+    empleadoLogueado: Empleado,
+    fechaHoraActual: Date,
+    cambioEstadoActual: CambioEstadoDocumentacion[],
+    documentacion: Documentacion,
+  ): void {
+    const nuevoCambioEstado = nuevoEstado.crearCEDocumentacion(
+      empleadoLogueado,
+      fechaHoraActual,
+      cambioEstadoActual,
+      documentacion,
+    );
+    documentacion.setEstado(nuevoEstado);
+    documentacion.setCambioEstado(nuevoCambioEstado);
+  }
+
   crearEstadoRecibidaYAceptada(): RecibidaYAceptada {
     return RecibidaYAceptada.new();
   }
@@ -94,15 +114,13 @@ export class EnBolsinEnviado extends Estado {
     cambioEstadoActual: CambioEstadoDocumentacion[],
     documentacion: Documentacion,
   ): void {
-    const nuevoEstado = this.crearEstadoRecibidaYAceptada();
-    const nuevoCambioEstado = nuevoEstado.crearCEDocumentacion(
+    this.transicionarDocumentacion(
+      this.crearEstadoRecibidaYAceptada(),
       empleadoLogueado,
       fechaHoraActual,
       cambioEstadoActual,
       documentacion,
     );
-    documentacion.setEstado(nuevoEstado);
-    documentacion.setCambioEstado(nuevoCambioEstado);
   }
 
   crearEstadoNoRecibida(): NoRecibida {
@@ -115,15 +133,13 @@ export class EnBolsinEnviado extends Estado {
     cambioEstadoActual: CambioEstadoDocumentacion[],
     documentacion: Documentacion,
   ): void {
-    const nuevoEstado = this.crearEstadoNoRecibida();
-    const nuevoCambioEstado = nuevoEstado.crearCEDocumentacion(
+    this.transicionarDocumentacion(
+      this.crearEstadoNoRecibida(),
       empleadoLogueado,
       fechaHoraActual,
       cambioEstadoActual,
       documentacion,
     );
-    documentacion.setEstado(nuevoEstado);
-    documentacion.setCambioEstado(nuevoCambioEstado);
   }
 
   crearEstadoRecibidaYRechazada(): RecibidaYRechazada {
@@ -136,15 +152,13 @@ export class EnBolsinEnviado extends Estado {
     cambioEstadoActual: CambioEstadoDocumentacion[],
     documentacion: Documentacion,
   ): void {
-    const nuevoEstado = this.crearEstadoRecibidaYRechazada();
-    const nuevoCambioEstado = nuevoEstado.crearCEDocumentacion(
+    this.transicionarDocumentacion(
+      this.crearEstadoRecibidaYRechazada(),
       empleadoLogueado,
       fechaHoraActual,
       cambioEstadoActual,
       documentacion,
     );
-    documentacion.setEstado(nuevoEstado);
-    documentacion.setCambioEstado(nuevoCambioEstado);
   }
 
   crearEstadoParaRedirigir(): ParaRedirigir {
@@ -157,14 +171,12 @@ export class EnBolsinEnviado extends Estado {
     cambioEstadoActual: CambioEstadoDocumentacion[],
     documentacion: Documentacion,
   ): void {
-    const nuevoEstado = this.crearEstadoParaRedirigir();
-    const nuevoCambioEstado = nuevoEstado.crearCEDocumentacion(
+    this.transicionarDocumentacion(
+      this.crearEstadoParaRedirigir(),
       empleadoLogueado,
       fechaHoraActual,
       cambioEstadoActual,
       documentacion,
     );
-    documentacion.setEstado(nuevoEstado);
-    documentacion.setCambioEstado(nuevoCambioEstado);
   }
 }

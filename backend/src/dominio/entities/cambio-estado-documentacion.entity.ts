@@ -59,8 +59,8 @@ export class CambioEstadoDocumentacion {
     return this.fechaHoraFin === null;
   }
 
-  // 58.setFechaYHoraFin()
-  setFechaYHoraFin(fecha: Date): void {
+  // 58.setFechaHoraFin()
+  setFechaHoraFin(fecha: Date): void {
     this.fechaHoraFin = fecha;
   }
 }

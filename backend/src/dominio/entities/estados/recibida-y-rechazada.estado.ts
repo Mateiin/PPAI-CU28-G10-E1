@@ -27,12 +27,7 @@ export class RecibidaYRechazada extends Estado {
     cambiosEstado: CambioEstadoDocumentacion[],
     documentacion: Documentacion,
   ): CambioEstadoDocumentacion {
-    for (const cambioEstado of cambiosEstado) {
-      if (cambioEstado.sosUltimo()) {
-        cambioEstado.setFechaYHoraFin(fechaHoraActual);
-        break;
-      }
-    }
+    this.cerrarCambioEstadoActual(cambiosEstado, fechaHoraActual);
     return CambioEstadoDocumentacion.new(this, fechaHoraActual, documentacion, empleadoLogueado);
   }
 }
