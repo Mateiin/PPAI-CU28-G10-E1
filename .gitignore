@@ -16,7 +16,8 @@ frontend/.angular/
 CLAUDE.md
 
 # Archivos locales
-docs/
+docs/*
+!docs/pdfInforme/
 informe.txt
 
 # Logs
